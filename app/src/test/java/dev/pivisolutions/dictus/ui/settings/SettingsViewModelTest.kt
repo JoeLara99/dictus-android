@@ -218,6 +218,23 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `toolbar controls default on and their toggles are independent and reversible`() = testScope.runTest {
+        assertTrue(viewModel.showCursorArrows.value)
+        assertTrue(viewModel.showKeyboardLanguageButton.value)
+
+        viewModel.toggleKeyboardLanguageButton()
+        advanceUntilIdle()
+        assertFalse(viewModel.showKeyboardLanguageButton.value)
+        assertTrue(viewModel.showCursorArrows.value)
+
+        viewModel.toggleKeyboardLanguageButton()
+        viewModel.toggleCursorArrows()
+        advanceUntilIdle()
+        assertTrue(viewModel.showKeyboardLanguageButton.value)
+        assertFalse(viewModel.showCursorArrows.value)
+    }
+
+    @Test
     fun `soundEnabled defaults to false`() = testScope.runTest {
         assertFalse(viewModel.soundEnabled.value)
     }

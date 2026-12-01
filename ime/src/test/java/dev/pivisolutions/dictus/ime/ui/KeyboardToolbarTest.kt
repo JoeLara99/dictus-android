@@ -2,6 +2,7 @@ package dev.pivisolutions.dictus.ime.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.up
 import androidx.compose.ui.test.advanceEventTime
 import dev.pivisolutions.dictus.core.theme.DictusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -112,6 +114,93 @@ class KeyboardToolbarTest {
         setBar()
 
         composeRule.onNodeWithContentDescription("Menu du clavier").assertIsDisplayed()
+    }
+
+    @Test fun `cursor arrows share the mic row and each tap sends one step`() {
+        val steps = mutableListOf<Int>()
+        composeRule.setContent {
+            DictusTheme {
+                Box(Modifier.width(320.dp)) {
+                    KeyboardToolbar(
+                        onCycleLanguage = {},
+                        onOpenSettings = {},
+                        onMoveCursor = { steps.add(it) },
+                        currentWord = "bonj",
+                        suggestions = listOf("bonjour", "bonne"),
+                    )
+                }
+            }
+        }
+
+        val left = composeRule.onNodeWithContentDescription("Move cursor left")
+        val right = composeRule.onNodeWithContentDescription("Move cursor right")
+        val leftBounds = left.getUnclippedBoundsInRoot()
+        val rightBounds = right.getUnclippedBoundsInRoot()
+        val micBounds = composeRule.onNodeWithContentDescription("Microphone").getUnclippedBoundsInRoot()
+        assertEquals((micBounds.top + micBounds.bottom).value, (leftBounds.top + leftBounds.bottom).value, 2f)
+        assertEquals((micBounds.top + micBounds.bottom).value, (rightBounds.top + rightBounds.bottom).value, 2f)
+        assertTrue(leftBounds.right <= rightBounds.left && rightBounds.right <= micBounds.left)
+        composeRule.onNodeWithText("bonjour").assertIsDisplayed()
+        left.performClick()
+        right.performClick()
+        composeRule.runOnIdle { assertEquals(listOf(-1, 1), steps) }
+    }
+
+    @Test fun `language switch and cursor arrows can be hidden independently`() {
+        val showMenu = mutableStateOf(false)
+        val showArrows = mutableStateOf(true)
+        composeRule.setContent {
+            DictusTheme {
+                KeyboardToolbar(
+                    onCycleLanguage = {},
+                    onOpenSettings = {},
+                    showKeyboardLanguageButton = showMenu.value,
+                    onMoveCursor = if (showArrows.value) { _ -> } else null,
+                )
+            }
+        }
+
+        val menu = composeRule.onNodeWithContentDescription("Keyboard menu")
+        val left = composeRule.onNodeWithContentDescription("Move cursor left")
+        val right = composeRule.onNodeWithContentDescription("Move cursor right")
+        menu.assertDoesNotExist()
+        left.assertIsDisplayed()
+        right.assertIsDisplayed()
+        composeRule.runOnIdle {
+            showMenu.value = true
+            showArrows.value = false
+        }
+        menu.assertIsDisplayed()
+        left.assertDoesNotExist()
+        right.assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Microphone").assertIsDisplayed()
+    }
+
+    @Test fun `idle arrows are centered across the toolbar with or without the language menu`() {
+        val showMenu = mutableStateOf(false)
+        composeRule.setContent {
+            DictusTheme {
+                Box(Modifier.width(320.dp)) {
+                    KeyboardToolbar(
+                        onCycleLanguage = {},
+                        onOpenSettings = {},
+                        onMoveCursor = {},
+                        showKeyboardLanguageButton = showMenu.value,
+                    )
+                }
+            }
+        }
+
+        fun assertCentered() {
+            val toolbar = composeRule.onRoot().getUnclippedBoundsInRoot()
+            val left = composeRule.onNodeWithContentDescription("Move cursor left").getUnclippedBoundsInRoot()
+            val right = composeRule.onNodeWithContentDescription("Move cursor right").getUnclippedBoundsInRoot()
+            assertEquals((toolbar.left + toolbar.right).value / 2f, (left.left + right.right).value / 2f, 1f)
+        }
+
+        assertCentered()
+        composeRule.runOnIdle { showMenu.value = true }
+        assertCentered()
     }
 
     // #139: one bar, ☰ left, mic right, no language code.

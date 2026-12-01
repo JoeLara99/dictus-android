@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ime_cursor_left">Move cursor left</string>
+    <string name="ime_cursor_right">Move cursor right</string>
     <string name="mic_button_description">Microphone</string>
     <!-- The disabled mic during an app dictation (#252). -->
     <string name="mic_button_app_dictation_description">Microphone, dictation in progress in Dictus</string>

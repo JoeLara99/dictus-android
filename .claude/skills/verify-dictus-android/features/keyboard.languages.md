@@ -19,8 +19,10 @@ The Dictus keyboard types and corrects in French, English, Spanish or German, ea
 
 ## How to get to it (user POV)
 
-1. In the Dictus keyboard, tap `FR` at the top left to switch to `EN`, `ES`, `DE`.
+1. In the Dictus keyboard, tap `Menu du clavier` at the top left to cycle languages.
 2. Dictus → Réglages → Clavier for the language; Transcription → Langue for dictation. The layout follows the keyboard language (no row since #134).
+3. In Réglages → Clavier, `Afficher le bouton de changement de langue` hides or restores the menu (including its long-press shortcut). The language picker in the app remains available.
+4. `Afficher les flèches du curseur` independently controls the two arrows on letters, numbers and symbols. They are centered when the toolbar is idle, with or without the language button. The space-bar trackpad is unchanged.
 
 ## Driving it with Argent
 
@@ -30,6 +32,7 @@ Preconditions: Launch and Doctor OK. Note the keyboard language, layout and tran
 - **A picker without choosing.** Tap `Langue du clavier / …`. → a menu anchored to the row, the current language with ✓ (`screen.sh app.settings.picker`); system back closes it without choosing.
 - **Cycle in the keyboard.** With a scratch note focused, tap `Menu du clavier` four times (`delayMs: 700`). → `FR`→`EN`→`ES`→`DE`, back to Pierre's `DE`; space reads `espace` in FR, `Leertaste` in DE; return is always the ↵ icon, labelled `retour` in FR, `Eingabe` in DE (#280). Each step redraws that language's layout: FR `a z e r t y` with the `'` key, EN and ES `q w e r t y` with row 2 `a … l` centred under the gaps of row 1 (a tap in either end gap types nothing, #278), DE `q w e r t z … ü` / `… l ö ä` / `y x c v b n m` (seen on the emulator 2026-10-31, #134). The stored layouts are under `keyboard_layouts_by_language` (`fr=azerty` …; an absent language follows its default). Check the stored value: `adb -s 99071FFAZ00EBN exec-out run-as dev.pivisolutions.dictus cat files/datastore/dictus_prefs.preferences_pb | strings | grep -A1 keyboard_language`.
 - **Open the app.** Long-press `Menu du clavier` (`gesture-custom` Down, 900 ms, Up). → Dictus on `Réglages`, no bottom tabs (seen 2026-10-20); system back returns to the note.
+- **Toolbar controls.** In a scratch note, type `abc`. Tap `Déplacer le curseur vers la gauche`, then type `x`: verify insertion before `c`. Check that both arrows share the mic row on letters, numbers and symbols. Turn off the language button in the app's settings and confirm the arrows and mic remain; turn off the arrows and confirm the mic remains. Restore both settings to their starting values.
 - **The 123 and #+= pages.** With a scratch note focused, tap `123` (bottom left). → row 2 reads `- / : ; ( ) € & @ "` (`kbd.numbers`). Tap `#+=` (row 3, left). → row 2 reads `_ \ | ~ < > $ £ ¥ ·`, the toggle reads `123` (`kbd.symbols`). `ABC` goes back to the letters. Same keys and order as iOS (`DictusKeyboard/KeyboardLayouts.swift:299, 323`, #264). Row 3 as on iOS (#266): `. , ? ! '` are wider than a digit key and leave an empty gap (half a key) after the toggle and before ⌫; a tap in that gap types nothing.
 - **Space after symbols.** On `123`, tap `5` then the space bar. → the letters page, `123` back at the bottom left (#286, as iOS #880). Tap `123` then the space bar at once. → stays on `123`. `123`, `#+=`, `€`, space → letters. `123`, `5`, Return → stays on `123`; only the space bar returns. With caps lock on before `123`, it is still on after the return; otherwise autocapitalization decides (`123`, `5`, space, space → `5. ` and a shifted letters page). A long press on space (trackpad) never changes the page.
 - **Reopen on letters.** With a scratch note focused, tap `123` (or `123` then `#+=`), press system back to hide the keyboard, then tap the field again. → the letters page, `123` at the bottom left (#291). Same when focus moves to another field while on `123`.

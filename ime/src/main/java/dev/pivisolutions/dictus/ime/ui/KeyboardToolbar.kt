@@ -67,9 +67,8 @@ import dev.pivisolutions.dictus.ime.input.NextWordPredictionToken
 import kotlin.math.PI
 
 /**
- * The keyboard's single top bar (#139), iOS `ToolbarView.dictationBar`: ☰ on the left, one
- * centre slot, the mic pill on the right. The centre slot holds the dictation notice, the undo
- * pill or the suggestions, by [ToolbarCentreSlot]'s priority; each of them takes ☰'s place.
+ * The keyboard's single top bar (#139): optional ☰, the centre slot, optional cursor arrows
+ * and the mic pill. Notices, undo and suggestions take ☰'s place in [ToolbarCentreSlot]'s priority.
  *
  * ☰ keeps the Android actions of the language control it replaces until #209 and #191 land: a
  * tap cycles Dictus's correction language, a hold opens Dictus Settings. The active language
@@ -104,6 +103,8 @@ fun KeyboardToolbar(
     isAppDictationInProgress: Boolean = false,
     autocorrectUndo: AutocorrectUndoOffer? = null,
     onUndoAutocorrect: () -> Unit = {},
+    onMoveCursor: ((Int) -> Unit)? = null,
+    showKeyboardLanguageButton: Boolean = true,
 ) {
     val view = LocalView.current
     val micInteraction = remember { MutableInteractionSource() }
@@ -150,6 +151,7 @@ fun KeyboardToolbar(
             pendingWord = ToolbarCentreSlot.pendingWord(isCompletionPending, suggestionMode, currentWord),
         ),
     )
+    val centerCursorArrows = onMoveCursor != null && centreSlot == ToolbarCentreSlot.Empty
 
     Row(
         modifier = modifier
@@ -161,12 +163,13 @@ fun KeyboardToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (!centreSlot.evictsHamburger) {
+        if (showKeyboardLanguageButton && !centreSlot.evictsHamburger) {
             // ☰, iOS barIcon: a glass capsule the mic pill's size, in a 44dp-tall touch target.
             // One down haptic, then mutually exclusive tap/long-press actions.
             Box(
                 modifier = Modifier
-                    .width(56.dp)
+                    .padding(end = if (centerCursorArrows) MIC_HALO_OUTSET else 0.dp)
+                    .width(TOOLBAR_PILL_WIDTH)
                     .height(44.dp)
                     .semantics {
                         contentDescription = menuDescription
@@ -195,7 +198,7 @@ fun KeyboardToolbar(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(56.dp)
+                        .width(TOOLBAR_PILL_WIDTH)
                         .height(36.dp)
                         .clip(CircleShape)
                         .keyboardGlass(CircleShape),
@@ -210,45 +213,55 @@ fun KeyboardToolbar(
                     )
                 }
             }
+        } else if (centerCursorArrows) {
+            // Balance the mic's footprint so the arrows stay centered without the menu.
+            Spacer(Modifier.width(TOOLBAR_PILL_WIDTH + MIC_HALO_OUTSET))
         }
 
-        when (centreSlot) {
-            is ToolbarCentreSlot.Error -> when (centreSlot.notice) {
-                DictationNotice.Message.NoWordsDetected -> DictationNoticeText(CoreR.string.dictation_no_words_detected)
-                DictationNotice.Message.Failed -> DictationNoticeText(CoreR.string.dictation_failed)
-                DictationNotice.Message.MicrophoneRefused -> {
-                    DictationNoticeText(R.string.ime_mic_refused_notice)
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when (centreSlot) {
+                is ToolbarCentreSlot.Error -> when (centreSlot.notice) {
+                    DictationNotice.Message.NoWordsDetected -> DictationNoticeText(CoreR.string.dictation_no_words_detected)
+                    DictationNotice.Message.Failed -> DictationNoticeText(CoreR.string.dictation_failed)
+                    DictationNotice.Message.MicrophoneRefused -> {
+                        DictationNoticeText(R.string.ime_mic_refused_notice)
+                        ToolbarAccentPill(
+                            text = stringResource(R.string.ime_mic_refused_action),
+                            description = stringResource(R.string.ime_mic_refused_action),
+                            onClick = onRequestMicrophone,
+                        )
+                    }
+                }
+                ToolbarCentreSlot.AppDictationInProgress -> DictationNoticeText(R.string.ime_app_dictation_in_progress)
+                ToolbarCentreSlot.DictationUndo -> {
+                    // iOS `ToolbarView.dictationUndoButton`, with SF arrow.uturn.backward at 13 pt semibold.
                     ToolbarAccentPill(
-                        text = stringResource(R.string.ime_mic_refused_action),
-                        description = stringResource(R.string.ime_mic_refused_action),
-                        onClick = onRequestMicrophone,
+                        text = stringResource(R.string.ime_undo_dictation),
+                        description = stringResource(R.string.ime_undo_dictation_description),
+                        iconRes = R.drawable.ic_undo,
+                        onClick = onUndoDictation,
                     )
                 }
-            }
-            ToolbarCentreSlot.AppDictationInProgress -> DictationNoticeText(R.string.ime_app_dictation_in_progress)
-            ToolbarCentreSlot.DictationUndo -> {
-                // iOS `ToolbarView.dictationUndoButton`, with SF arrow.uturn.backward at 13 pt semibold.
-                ToolbarAccentPill(
-                    text = stringResource(R.string.ime_undo_dictation),
-                    description = stringResource(R.string.ime_undo_dictation_description),
-                    iconRes = R.drawable.ic_undo,
-                    onClick = onUndoDictation,
+                ToolbarCentreSlot.Suggestions -> SuggestionBar(
+                    currentWord = currentWord,
+                    suggestions = suggestions,
+                    mode = suggestionMode,
+                    onSuggestionSelected = onSuggestionSelected,
+                    predictionToken = predictionToken,
+                    onCurrentWordSelected = onCurrentWordSelected,
+                    undoOffer = autocorrectUndo,
+                    onUndoAutocorrect = onUndoAutocorrect,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.weight(1f))
+                ToolbarCentreSlot.Empty -> Unit
             }
-            ToolbarCentreSlot.Suggestions -> SuggestionBar(
-                currentWord = currentWord,
-                suggestions = suggestions,
-                mode = suggestionMode,
-                onSuggestionSelected = onSuggestionSelected,
-                predictionToken = predictionToken,
-                onCurrentWordSelected = onCurrentWordSelected,
-                undoOffer = autocorrectUndo,
-                onUndoAutocorrect = onUndoAutocorrect,
-                modifier = Modifier.weight(1f),
-            )
-            ToolbarCentreSlot.Empty -> Spacer(modifier = Modifier.weight(1f))
         }
+
+        if (onMoveCursor != null) CursorNavigationButtons(onMoveCursor)
+        if (centerCursorArrows) Spacer(Modifier.weight(1f))
 
         // Mic pill (right): the halo draws 5dp around it, inside the bar's 52dp. iOS counts the
         // ring in the button's frame; here it is drawn outside the pill, so the end padding makes
@@ -256,7 +269,7 @@ fun KeyboardToolbar(
         Box(
             modifier = Modifier
                 .padding(end = MIC_HALO_OUTSET)
-                .width(56.dp)
+                .width(TOOLBAR_PILL_WIDTH)
                 .height(36.dp)
                 .graphicsLayer {
                     val progress = pressProgress.value
@@ -383,6 +396,7 @@ private fun RowScope.DictationNoticeText(@StringRes text: Int) {
 
 // iOS ToolbarView.toolbarHeight.
 private val TOOLBAR_HEIGHT = 52.dp
+private val TOOLBAR_PILL_WIDTH = 56.dp
 
 // How far the mic's halo reaches past the pill: the 66x46 ring around the 56x36 pill.
 internal val MIC_HALO_OUTSET = 5.dp

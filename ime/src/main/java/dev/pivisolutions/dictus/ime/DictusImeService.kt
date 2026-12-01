@@ -990,6 +990,14 @@ class DictusImeService : LifecycleInputMethodService() {
             entryPoint.dataStore().data.map { it[PreferenceKeys.KEY_SOUNDS_ENABLED] ?: true }
         }
         val keySoundsEnabled by keySoundsFlow.collectAsState(initial = true)
+        val cursorArrowsFlow = remember {
+            entryPoint.dataStore().data.map { it[PreferenceKeys.SHOW_CURSOR_ARROWS] ?: true }
+        }
+        val showCursorArrows by cursorArrowsFlow.collectAsState(initial = true)
+        val keyboardLanguageButtonFlow = remember {
+            entryPoint.dataStore().data.map { it[PreferenceKeys.SHOW_KEYBOARD_LANGUAGE_BUTTON] ?: true }
+        }
+        val showKeyboardLanguageButton by keyboardLanguageButtonFlow.collectAsState(initial = true)
 
 
         val switchKeyboard = {
@@ -1194,6 +1202,8 @@ class DictusImeService : LifecycleInputMethodService() {
                     },
                     autoCapSignal = autoCapSignal,
                     keyboardSession = keyboardSession,
+                    showCursorArrows = showCursorArrows,
+                    showKeyboardLanguageButton = showKeyboardLanguageButton,
                 )
             }
             is DictationState.Recording -> {

@@ -96,6 +96,8 @@ fun SettingsScreen(
     val autocorrectEnabled by viewModel.autocorrectEnabled.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val keySoundsEnabled by viewModel.keySoundsEnabled.collectAsState()
+    val showCursorArrows by viewModel.showCursorArrows.collectAsState()
+    val showKeyboardLanguageButton by viewModel.showKeyboardLanguageButton.collectAsState()
     val learnedWordCount by viewModel.learnedWordCount.collectAsState()
     val theme by viewModel.theme.collectAsState()
     val uiLanguage by viewModel.uiLanguage.collectAsState()
@@ -151,6 +153,18 @@ fun SettingsScreen(
                 options = keyboardLanguageOptions(),
                 selected = keyboardLanguage,
                 onSelect = { viewModel.setKeyboardLanguage(it) },
+            )
+            SettingDivider()
+            SettingToggleRow(
+                label = stringResource(R.string.settings_show_keyboard_language_button),
+                checked = showKeyboardLanguageButton,
+                onToggle = viewModel::toggleKeyboardLanguageButton,
+            )
+            SettingDivider()
+            SettingToggleRow(
+                label = stringResource(R.string.settings_show_cursor_arrows),
+                checked = showCursorArrows,
+                onToggle = viewModel::toggleCursorArrows,
             )
             SettingDivider()
             SettingToggleRow(

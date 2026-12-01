@@ -93,6 +93,28 @@ class SettingsViewModel @Inject constructor(
         .map { it[PreferenceKeys.KEY_SOUNDS_ENABLED] ?: true }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    val showCursorArrows: StateFlow<Boolean> = dataStore.data
+        .map { it[PreferenceKeys.SHOW_CURSOR_ARROWS] ?: true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    val showKeyboardLanguageButton: StateFlow<Boolean> = dataStore.data
+        .map { it[PreferenceKeys.SHOW_KEYBOARD_LANGUAGE_BUTTON] ?: true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun toggleCursorArrows() {
+        viewModelScope.launch {
+            dataStore.edit { it[PreferenceKeys.SHOW_CURSOR_ARROWS] = !(it[PreferenceKeys.SHOW_CURSOR_ARROWS] ?: true) }
+        }
+    }
+
+    fun toggleKeyboardLanguageButton() {
+        viewModelScope.launch {
+            dataStore.edit {
+                it[PreferenceKeys.SHOW_KEYBOARD_LANGUAGE_BUTTON] = !(it[PreferenceKeys.SHOW_KEYBOARD_LANGUAGE_BUTTON] ?: true)
+            }
+        }
+    }
+
     /** Number of words the keyboard has learned, shown in the reset confirmation. */
     val learnedWordCount: StateFlow<Int> = dataStore.data
         .map { it[PreferenceKeys.PERSONAL_DICTIONARY]?.size ?: 0 }

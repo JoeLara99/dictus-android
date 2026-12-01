@@ -79,6 +79,8 @@ fun KeyboardScreen(
     autoCapSignal: AutoCapSignal? = null,
     // Bumped by the service each time the keyboard is hidden, so the next opening starts afresh.
     keyboardSession: Int = 0,
+    showCursorArrows: Boolean = true,
+    showKeyboardLanguageButton: Boolean = true,
 ) {
     // Keyboard state — the keyboard always opens on letters (#288, no "open on 123" setting).
     var currentLayer by remember { mutableStateOf(KeyboardLayer.LETTERS) }
@@ -112,7 +114,7 @@ fun KeyboardScreen(
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            // Single toolbar (52.dp, #139): ☰, centre slot, mic.
+            // Single toolbar: optional menu, centre slot, optional arrows, mic.
             KeyboardToolbar(
                 onCycleLanguage = onCycleLanguage,
                 onOpenSettings = onOpenSettings,
@@ -133,6 +135,8 @@ fun KeyboardScreen(
                 isAppDictationInProgress = isAppDictationInProgress,
                 autocorrectUndo = autocorrectUndo,
                 onUndoAutocorrect = onUndoAutocorrect,
+                onMoveCursor = onMoveCursor.takeIf { showCursorArrows },
+                showKeyboardLanguageButton = showKeyboardLanguageButton,
             )
 
             // Emoji picker in the key area, under the toolbar, as iOS KeyboardRootView

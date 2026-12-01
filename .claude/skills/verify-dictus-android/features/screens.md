@@ -1,5 +1,10 @@
 # Dictus Android screen map
 
+The keyboard (`kbd.keys`, `kbd.numbers`, `kbd.symbols`) centers the cursor arrows
+in the idle 52 dp toolbar. With suggestions, undo, or a notice, the arrows sit beside the mic. In `app.settings`,
+the Keyboard section has independent switches for the arrows and the language
+button. The existing screen captures predate these controls.
+
 One stable ID per screen, `<surface>.<area>[.<sub>]`, **the same IDs as the iOS screen map** when the screen exists on both: `app` (the Dictus app), `kbd` (the Dictus keyboard, drawn over any app), `sys` (Android system screens Dictus depends on), `share` and `widget` (iOS only today). Android-only screens get new IDs in the same format and are listed last.
 
 Captures are in [`../screens/`](../screens/), one `<screen-id>.png` each: Pixel 4, LineageOS, French, with Pierre's own theme and settings, taken with `helpers/screen.sh` (adb screencap, resized to 1140 px high, quantized). Re-take one with `helpers/screen.sh <screen-id>` (see `../SKILL.md`, Evidence). Recipes use the labels of `../SKILL.md` → Drive.

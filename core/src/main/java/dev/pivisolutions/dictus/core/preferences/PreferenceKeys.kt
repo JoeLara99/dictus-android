@@ -54,6 +54,8 @@ object PreferenceKeys {
     // --- Audio feedback settings (Phase 4 + Phase 5) ---
     val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
     val KEY_SOUNDS_ENABLED = booleanPreferencesKey("key_sounds_enabled")
+    val SHOW_CURSOR_ARROWS = booleanPreferencesKey("show_cursor_arrows")
+    val SHOW_KEYBOARD_LANGUAGE_BUTTON = booleanPreferencesKey("show_keyboard_language_button")
     val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
     val SOUND_VOLUME = floatPreferencesKey("sound_volume")
     val RECORD_START_SOUND = stringPreferencesKey("record_start_sound")
