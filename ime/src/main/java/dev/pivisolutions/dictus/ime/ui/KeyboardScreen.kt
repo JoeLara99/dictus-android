@@ -1,5 +1,7 @@
 package dev.pivisolutions.dictus.ime.ui
 
+import dev.pivisolutions.dictus.ime.input.DeleteSwipeMove
+import dev.pivisolutions.dictus.ime.input.DeleteWordSwipe
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +24,7 @@ import dev.pivisolutions.dictus.ime.input.AutoCapSignal
 import dev.pivisolutions.dictus.ime.model.FrenchAdaptiveKey
 import dev.pivisolutions.dictus.ime.input.DictationNotice
 import dev.pivisolutions.dictus.ime.input.NextWordPredictionToken
+import dev.pivisolutions.dictus.ime.input.ReturnKeyStyle
 import dev.pivisolutions.dictus.ime.language.LanguageProfile
 import dev.pivisolutions.dictus.ime.language.frenchLanguageProfile
 import timber.log.Timber
@@ -45,6 +48,8 @@ fun KeyboardScreen(
     onCommitText: (String) -> Unit,
     onDeleteBackward: () -> Unit,
     onDeleteWordBackward: () -> Unit = onDeleteBackward,
+    onDeleteSwipeMove: (DeleteSwipeMove) -> DeleteWordSwipe.Change? = { null },
+    onDeleteSwipeEnd: () -> Unit = {},
     onSendReturn: () -> Unit,
     languageProfile: LanguageProfile = frenchLanguageProfile,
     onCycleLanguage: () -> Unit = {},
@@ -58,6 +63,8 @@ fun KeyboardScreen(
     currentWord: String = "",
     suggestions: List<String> = emptyList(),
     suggestionMode: SuggestionPresentationMode = SuggestionPresentationMode.COMPLETION,
+    keepsTypedWord: Boolean = false,
+    correctsTypedWord: Boolean = false,
     isCompletionPending: Boolean = false,
     onSuggestionSelected: (String, NextWordPredictionToken?) -> Unit = { _, _ -> },
     predictionToken: NextWordPredictionToken? = null,
@@ -68,6 +75,10 @@ fun KeyboardScreen(
     isAppDictationInProgress: Boolean = false,
     autocorrectUndo: AutocorrectUndoOffer? = null,
     onUndoAutocorrect: () -> Unit = {},
+    offersPaste: Boolean = false,
+    onPaste: () -> Unit = {},
+    offersPasteTranscription: Boolean = false,
+    onPasteTranscription: () -> Unit = {},
     onCurrentWordSelected: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.DARK,
     onKeySound: (KeyType) -> Unit = {},
@@ -81,6 +92,9 @@ fun KeyboardScreen(
     keyboardSession: Int = 0,
     showCursorArrows: Boolean = true,
     showKeyboardLanguageButton: Boolean = true,
+    returnKeyStyle: ReturnKeyStyle = ReturnKeyStyle.NEWLINE,
+    // A swipe read [readings], best first (#432): the best goes in with the shift as the finger lifted.
+    onSwipedWord: (readings: List<String>, shifted: Boolean, capsLock: Boolean) -> Unit = { _, _, _ -> },
 ) {
     // Keyboard state — the keyboard always opens on letters (#288, no "open on 123" setting).
     var currentLayer by remember { mutableStateOf(KeyboardLayer.LETTERS) }
@@ -124,6 +138,8 @@ fun KeyboardScreen(
                 currentWord = currentWord,
                 suggestions = suggestions,
                 suggestionMode = suggestionMode,
+                keepsTypedWord = keepsTypedWord,
+                correctsTypedWord = correctsTypedWord,
                 isCompletionPending = isCompletionPending,
                 onSuggestionSelected = onSuggestionSelected,
                 onCurrentWordSelected = onCurrentWordSelected,
@@ -137,6 +153,10 @@ fun KeyboardScreen(
                 onUndoAutocorrect = onUndoAutocorrect,
                 onMoveCursor = onMoveCursor.takeIf { showCursorArrows },
                 showKeyboardLanguageButton = showKeyboardLanguageButton,
+                offersPaste = offersPaste,
+                onPaste = onPaste,
+                offersPasteTranscription = offersPasteTranscription,
+                onPasteTranscription = onPasteTranscription,
             )
 
             // Emoji picker in the key area, under the toolbar, as iOS KeyboardRootView
@@ -162,11 +182,14 @@ fun KeyboardScreen(
                     layout = currentLayout,
                     languageProfile = languageProfile,
                     onDeleteWord = onDeleteWordBackward,
+                    onDeleteSwipeMove = onDeleteSwipeMove,
+                    onDeleteSwipeEnd = onDeleteSwipeEnd,
                     onKeySound = onKeySound,
                     labelsVisible = !isTrackpadActive,
                     onTrackpadActiveChange = { isTrackpadActive = it },
                     onTrackpadMove = onMoveCursor,
                     frenchAdaptiveKeyState = frenchAdaptiveKeyState,
+                    returnKeyStyle = returnKeyStyle,
                     onKeyPress = { key ->
                         handleKeyPress(
                             key = key,
@@ -215,6 +238,11 @@ fun KeyboardScreen(
                     },
                     onFrenchAdaptiveVariant = { accent ->
                         onFrenchAdaptiveVariant(accent)
+                        shiftState = shiftState.afterLetterTyped()
+                    },
+                    onSwipedWord = { readings ->
+                        onSwipedWord(readings, isShifted, isCapsLock)
+                        // Shift is one-shot, as after a typed letter.
                         shiftState = shiftState.afterLetterTyped()
                     },
                     modifier = Modifier.height(LocalKeyboardSizing.current.keyAreaHeight),

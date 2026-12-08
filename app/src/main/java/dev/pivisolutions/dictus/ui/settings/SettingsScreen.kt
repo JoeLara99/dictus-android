@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import java.text.NumberFormat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,19 +22,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,9 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -77,6 +86,11 @@ import androidx.compose.material3.MaterialTheme
  * (Sounds, Licences, Debug Logs) navigate away. Apparence has no iOS equivalent
  * (iOS follows the system) and sits between Clavier and À propos.
  *
+ * [onClose] is set only when the keyboard opened this screen (#416): the screen is then the
+ * whole task, with no bottom navigation (#86), so a back arrow and the system back gesture
+ * leave it for the app the user was typing in. iOS gets the same exit from the system's
+ * « ◀ app » link in the status bar.
+ *
  * WHY hiltViewModel() here (not parameter injection): The ViewModel is scoped to
  * this composable's lifecycle. Passing it as a parameter would require the caller
  * (AppNavHost) to know about settings internals — poor encapsulation.
@@ -88,12 +102,30 @@ fun SettingsScreen(
     onNavigateToDebugLogs: () -> Unit = {},
     onNavigateToSoundSettings: () -> Unit = {},
     onNavigateToTranscriptionDebug: () -> Unit = {},
+    onNavigateToFeedback: () -> Unit = {},
+    whatsNewRowVisible: Boolean = false,
+    onNavigateToWhatsNew: () -> Unit = {},
+    onClose: (() -> Unit)? = null,
+    proRowVisible: Boolean = false,
+    isPro: Boolean = false,
+    onNavigateToProHub: () -> Unit = {},
+    clearHistoryVisible: Boolean = false,
+    clearHistoryEnabled: Boolean = false,
+    historyCount: Int = 0,
+    onClearHistory: () -> Unit = {},
 ) {
     val language by viewModel.language.collectAsState()
     val activeModel by viewModel.activeModel.collectAsState()
     val keyboardLanguage by viewModel.keyboardLanguage.collectAsState()
     val suggestionsEnabled by viewModel.suggestionsEnabled.collectAsState()
     val autocorrectEnabled by viewModel.autocorrectEnabled.collectAsState()
+    val pasteOfferEnabled by viewModel.pasteOfferEnabled.collectAsState()
+    val keepAutocorrectMidFieldEnabled by viewModel.keepAutocorrectMidFieldEnabled.collectAsState()
+    val textReplacementsEnabled by viewModel.textReplacementsEnabled.collectAsState()
+    val swipeSettingVisible by viewModel.swipeSettingVisible.collectAsState()
+    val swipeTypingEnabled by viewModel.swipeTypingEnabled.collectAsState()
+    val swipeTrailEnabled by viewModel.swipeTrailEnabled.collectAsState()
+    val bilingualRow by viewModel.bilingualRow.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
     val keySoundsEnabled by viewModel.keySoundsEnabled.collectAsState()
     val showCursorArrows by viewModel.showCursorArrows.collectAsState()
@@ -101,10 +133,12 @@ fun SettingsScreen(
     val learnedWordCount by viewModel.learnedWordCount.collectAsState()
     val theme by viewModel.theme.collectAsState()
     val uiLanguage by viewModel.uiLanguage.collectAsState()
+    val debugProForced by viewModel.debugProEntitlementForced.collectAsState()
 
     val context = LocalContext.current
 
     var showResetLearnedWords by remember { mutableStateOf(false) }
+    var showClearHistory by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -112,6 +146,16 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState()),
     ) {
+        if (onClose != null) {
+            BackHandler(onBack = onClose)
+            IconButton(onClick = onClose, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.settings_close_cd),
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
         // iOS `.navigationTitle("Settings")`, shown as a large title.
         Text(
             text = stringResource(R.string.nav_settings),
@@ -119,9 +163,46 @@ fun SettingsScreen(
             fontSize = 34.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier
-                .padding(start = 16.dp, top = 24.dp, end = 16.dp)
+                .padding(start = 16.dp, top = if (onClose != null) 8.dp else 24.dp, end = 16.dp)
                 .semantics { heading() },
         )
+
+        // ---------- SECTION: Dictus Pro (#207) ----------
+        // iOS SettingsView section 0, first and on its own: shown while Pro is on sale, or in
+        // a Debug build under the forced entitlement (`ProViewModel.State.settingsRowVisible`).
+        if (proRowVisible) {
+            Spacer(modifier = Modifier.height(24.dp))
+            SettingsCard {
+                SettingRow(
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.WorkspacePremium,
+                                contentDescription = null,
+                                tint = DictusColors.Accent,
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            SettingLabel(stringResource(R.string.pro_title))
+                        }
+                    },
+                    modifier = Modifier
+                        .clickable(onClick = onNavigateToProHub)
+                        .testTag("settings_pro_row"),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isPro) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = stringResource(R.string.pro_settings_active_cd),
+                                tint = DictusColors.Success,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        SettingChevron()
+                    }
+                }
+            }
+        }
 
         // ---------- SECTION: Transcription ----------
         SectionHeader(text = stringResource(R.string.settings_section_transcription))
@@ -139,6 +220,28 @@ fun SettingsScreen(
                 selected = language,
                 onSelect = { viewModel.setLanguage(it) },
             )
+            // iOS SettingsView, last row of Transcription (#202): for a user entitled to the
+            // history, and for anyone who still has something to delete, saved transcriptions or
+            // the debug log, Pro or not (`HistoryAvailability.clearRowIsVisible`, iOS #906). The
+            // count is a trailing detail, never inside the sentence, and never « 0 » on a row
+            // that still empties the debug log.
+            if (clearHistoryVisible) {
+                SettingDivider()
+                SettingRow(
+                    label = { SettingLabel(stringResource(R.string.history_clear), color = DictusColors.Destructive) },
+                    modifier = Modifier
+                        .clickable(enabled = clearHistoryEnabled) { showClearHistory = true }
+                        .testTag("settings_clear_history"),
+                ) {
+                    if (historyCount > 0) {
+                        Text(
+                            text = NumberFormat.getIntegerInstance().format(historyCount),
+                            color = LocalDictusColors.current.textSecondary,
+                            fontSize = 17.sp,
+                        )
+                    }
+                }
+            }
         }
 
         // ---------- SECTION: Clavier ----------
@@ -196,11 +299,80 @@ fun SettingsScreen(
                 onToggle = { viewModel.toggleAutocorrect() },
             )
             SettingDivider()
+            // iOS 2.1 always keeps it (#1127); here it waits for this switch (#441).
+            SettingToggleRow(
+                label = stringResource(R.string.settings_keep_autocorrect_mid_field),
+                checked = keepAutocorrectMidFieldEnabled,
+                onToggle = { viewModel.toggleKeepAutocorrectMidField() },
+            )
+            SettingDivider()
+            // iOS shows Paste whenever Full Access is on; here it waits for this switch (#420).
+            SettingToggleRow(
+                label = stringResource(R.string.settings_toolbar_paste),
+                checked = pasteOfferEnabled,
+                onToggle = { viewModel.togglePasteOffer() },
+            )
+            SettingDivider()
+            SettingToggleRow(
+                label = stringResource(R.string.settings_text_replacements),
+                checked = textReplacementsEnabled,
+                onToggle = { viewModel.toggleTextReplacements() },
+            )
+            SettingDivider()
             SettingActionRow(
                 label = stringResource(R.string.settings_reset_learned_words),
                 onClick = { showResetLearnedWords = true },
                 labelColor = DictusColors.Destructive,
             )
+        }
+
+        // ---------- Swipe typing (#432) ----------
+        // iOS KeyboardSettingsView `swipeTypingSection` (KeyboardSettingsView.swift:215-226 at
+        // 36049b92): its own section with no header, the trail greyed while swipe typing is off,
+        // and a footer. Hidden until the debug switch `debug_swipe_setting_visible` is on.
+        if (swipeSettingVisible) {
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsCard {
+                SettingToggleRow(
+                    label = stringResource(R.string.settings_swipe_typing),
+                    checked = swipeTypingEnabled,
+                    onToggle = { viewModel.toggleSwipeTyping() },
+                    modifier = Modifier.testTag("settings.keyboard.swipeTyping"),
+                )
+                SettingDivider()
+                // The trail only ever draws while swipe typing is on.
+                SettingToggleRow(
+                    label = stringResource(R.string.settings_swipe_trail),
+                    checked = swipeTrailEnabled,
+                    onToggle = { viewModel.toggleSwipeTrail() },
+                    enabled = swipeTypingEnabled,
+                    modifier = Modifier.testTag("settings.keyboard.swipeTrail"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_swipe_typing_footer),
+                color = LocalDictusColors.current.textSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 32.dp, top = 8.dp, end = 32.dp),
+            )
+        }
+
+        // ---------- SECTION: Corrections ----------
+        // iOS KeyboardSettingsView's `correctionsSection` (#433): one switch and its footer. Hidden
+        // until Pierre has tested it on his phone (`debug_bilingual_setting_visible`).
+        bilingualRow?.let { row ->
+            SectionHeader(text = stringResource(R.string.settings_section_corrections))
+            SettingsCard {
+                SettingToggleRow(
+                    label = stringResource(R.string.settings_bilingual_autocorrect),
+                    checked = row.checked,
+                    onToggle = { viewModel.toggleBilingualAutocorrect() },
+                    enabled = row.offered,
+                    modifier = Modifier.testTag("settings.keyboard.bilingualAutocorrect"),
+                )
+            }
+            if (!row.offered) SettingFooter(stringResource(R.string.settings_bilingual_autocorrect_unavailable))
+            SettingFooter(stringResource(R.string.settings_bilingual_autocorrect_footer))
         }
 
         // ---------- SECTION: Apparence (Android-only) ----------
@@ -230,7 +402,7 @@ fun SettingsScreen(
         }
 
         // ---------- SECTION: À propos ----------
-        // iOS order: version, GitHub, licences, debug logs, export logs.
+        // iOS order: version, send feedback, GitHub, licences, debug logs, export logs.
         // Legal notices is Android-only, next to the other web link.
         SectionHeader(text = stringResource(R.string.settings_section_about))
         SettingsCard {
@@ -245,6 +417,20 @@ fun SettingsScreen(
                 ) {
                     if (versionTaps.onTap(SystemClock.uptimeMillis())) onNavigateToTranscriptionDebug()
                 },
+            )
+            // Every change of the running version, after Version as on iOS (#442). Only with the
+            // debug switch on and notes for this version.
+            if (whatsNewRowVisible) {
+                SettingDivider()
+                SettingNavRow(
+                    label = stringResource(R.string.settings_whats_new),
+                    onClick = onNavigateToWhatsNew,
+                )
+            }
+            SettingDivider()
+            SettingNavRow(
+                label = stringResource(R.string.feedback_title),
+                onClick = onNavigateToFeedback,
             )
             SettingDivider()
             SettingLinkRow(
@@ -306,7 +492,45 @@ fun SettingsScreen(
             )
         }
 
+        // ---------- SECTION: Développeur (Debug builds only) ----------
+        // iOS SettingsView's `#if DEBUG` Developer section: the forced Pro entitlement (#460),
+        // so Pro features stay testable on a device while nothing is for sale.
+        if (BuildConfig.DEBUG) {
+            SectionHeader(text = stringResource(R.string.settings_section_developer))
+            SettingsCard {
+                SettingToggleRow(
+                    label = stringResource(R.string.settings_debug_force_pro),
+                    checked = debugProForced,
+                    onToggle = { viewModel.toggleDebugProEntitlementForced() },
+                )
+            }
+            SettingFooter(
+                stringResource(
+                    if (debugProForced) R.string.settings_debug_force_pro_on else R.string.settings_debug_force_pro_off,
+                ),
+            )
+        }
+
         Spacer(modifier = Modifier.height(32.dp))
+    }
+
+    if (showClearHistory) {
+        AlertDialog(
+            onDismissRequest = { showClearHistory = false },
+            title = { Text(stringResource(R.string.history_clear_title)) },
+            text = { Text(stringResource(R.string.history_clear_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearHistory()
+                        showClearHistory = false
+                    },
+                ) { Text(stringResource(R.string.history_clear_confirm), color = DictusColors.Destructive) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistory = false }) { Text(stringResource(R.string.dialog_cancel)) }
+            },
+        )
     }
 
     if (showResetLearnedWords) {
@@ -476,21 +700,44 @@ private fun SettingInfoRow(
 }
 
 /**
- * Row with label + custom toggle switch.
+ * Row with label + custom toggle switch. A row not [enabled] ignores taps and greys its switch only,
+ * as a disabled iOS Toggle in a settings list: the label keeps its colour (iOS « Afficher la
+ * trace » with swipe typing off, #432).
  */
 @Composable
 private fun SettingToggleRow(
     label: String,
     checked: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     SettingRow(
         label = { SettingLabel(label) },
-        modifier = Modifier.clickable(onClick = onToggle),
+        modifier = modifier.clickable(enabled = enabled, onClick = onToggle),
     ) {
-        DictusToggle(checked = checked, onToggle = onToggle)
+        DictusToggle(
+            checked = checked,
+            onToggle = onToggle,
+            enabled = enabled,
+            modifier = Modifier.alpha(if (enabled) 1f else DisabledAlpha),
+        )
     }
 }
+
+/** Muted text under a card, the Android counterpart of an iOS section footer. */
+@Composable
+private fun SettingFooter(text: String) {
+    Text(
+        text = text,
+        color = LocalDictusColors.current.textSecondary,
+        fontSize = 13.sp,
+        modifier = Modifier.padding(start = 32.dp, top = 8.dp, end = 32.dp),
+    )
+}
+
+/** A disabled switch's opacity. */
+private const val DisabledAlpha = 0.4f
 
 /**
  * Row that fires an action on tap (no secondary text, no chevron icon).
@@ -598,6 +845,7 @@ fun DictusToggle(
     checked: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val toggleWidth = 51.dp
     val toggleHeight = 31.dp
@@ -617,7 +865,7 @@ fun DictusToggle(
             .size(width = toggleWidth, height = toggleHeight)
             .clip(RoundedCornerShape(cornerRadius))
             .background(trackColor)
-            .clickable(onClick = onToggle),
+            .clickable(enabled = enabled, onClick = onToggle),
     ) {
         Box(
             modifier = Modifier

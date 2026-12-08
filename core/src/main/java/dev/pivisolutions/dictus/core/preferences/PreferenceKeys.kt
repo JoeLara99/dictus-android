@@ -51,6 +51,13 @@ object PreferenceKeys {
      */
     val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notification_permission_asked")
 
+    // --- What's new (#442) ---
+    /**
+     * The last version whose release notes the user is up to date with, iOS
+     * `SharedKeys.lastVersionSeen`. Read and written only through `WhatsNew`.
+     */
+    val LAST_VERSION_SEEN = stringPreferencesKey("last_version_seen")
+
     // --- Audio feedback settings (Phase 4 + Phase 5) ---
     val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
     val KEY_SOUNDS_ENABLED = booleanPreferencesKey("key_sounds_enabled")
@@ -82,6 +89,53 @@ object PreferenceKeys {
     /** Whether automatic replacement on word boundaries is enabled. Independent of the bar. */
     val AUTOCORRECT_ENABLED = booleanPreferencesKey("autocorrect_enabled")
 
+    /**
+     * One-tap Paste in the keyboard toolbar for a recent copy (#420, iOS #634). Off when unset:
+     * a new visible feature ships behind a switch that is off by default (Pierre, 26/11).
+     */
+    val KEYBOARD_PASTE_OFFER_ENABLED = booleanPreferencesKey("keyboard_paste_offer_enabled")
+
+    /**
+     * Whether the shortcuts of the phone's personal dictionary expand while typing (#424):
+     * `qqc` + Space gives « quelque chose », with autocorrect on or off. Off when unset.
+     */
+    val TEXT_REPLACEMENTS_ENABLED = booleanPreferencesKey("text_replacements_enabled")
+
+    /**
+     * Whether autocorrect and suggestions stay on when the host app turns its field's suggestions
+     * off mid-field, after a paste or a mention (#441, iOS #1127). Off when unset.
+     */
+    val KEEP_AUTOCORRECT_MID_FIELD_ENABLED = booleanPreferencesKey("keep_autocorrect_mid_field_enabled")
+
+    /**
+     * Swipe typing (#432): slide from letter to letter to type a word, iOS
+     * `SharedKeys.keyboardSwipeTyping` (SharedKeys.swift:86-87). On when unset, as on iOS
+     * ([SwipeTypingSettings.DEFAULT_SWIPE_TYPING]), but read only while
+     * [DEBUG_SWIPE_SETTING_VISIBLE] is on: read it through [SwipeTypingSettings].
+     */
+    val KEYBOARD_SWIPE_TYPING = booleanPreferencesKey("keyboard_swipe_typing")
+
+    /**
+     * Swipe typing's trail (#432), iOS `SharedKeys.keyboardSwipeTrail` (SharedKeys.swift:88-89).
+     * On when unset; acts only while swipe typing does. Read through [SwipeTypingSettings].
+     */
+    val KEYBOARD_SWIPE_TRAIL = booleanPreferencesKey("keyboard_swipe_trail")
+
+    /**
+     * Bilingual autocorrect (#433), iOS `SharedKeys.keyboardBilingualAutocorrect`: a French or English
+     * keyboard also corrects and suggests in the other language. On when unset, as on iOS, but read
+     * only while [DEBUG_BILINGUAL_SETTING_VISIBLE] is on. Read and written through
+     * `BilingualAutocorrectSetting`.
+     */
+    val KEYBOARD_BILINGUAL_AUTOCORRECT = booleanPreferencesKey("keyboard_bilingual_autocorrect")
+
+    /**
+     * The bilingual check's second language, as a language code (#433, iOS
+     * `SharedKeys.keyboardPartnerLanguage`, #1144). Written by the settings switch when it is turned
+     * on from an English keyboard; unset means no choice. Read through `BilingualAutocorrectSetting`.
+     */
+    val KEYBOARD_PARTNER_LANGUAGE = stringPreferencesKey("keyboard_partner_language")
+
     // --- Personal dictionary (Phase 8) ---
     /** Set of words the user has typed at least twice, persisted across restarts. */
     val PERSONAL_DICTIONARY = stringSetPreferencesKey("personal_dictionary")
@@ -89,4 +143,137 @@ object PreferenceKeys {
     // --- Custom vocabulary (#203) ---
     /** The user's vocabulary entries as one JSON array, written whole by `VocabularyStore`. */
     val VOCABULARY_ENTRIES = stringPreferencesKey("vocabulary_entries")
+
+    /**
+     * The suggestions the user dismissed with « Ignorer » (#211): folded spellings and paired ids,
+     * written by `VocabularySuggestionIgnoreList`.
+     */
+    val VOCABULARY_SUGGESTIONS_IGNORED = stringSetPreferencesKey("vocabulary_suggestions_ignored")
+
+    // --- Debug switches ---
+    /**
+     * Spatial autocorrect (#385): the space bar also reads where each letter was tapped. Read in
+     * debuggable builds only, and shown in no settings screen: the keyboard bench sets it
+     * (`tools/keyboard-bench/dictus_prefs.py`). Off when unset.
+     */
+    val DEBUG_SPATIAL_AUTOCORRECT = booleanPreferencesKey("debug_spatial_autocorrect")
+
+    /**
+     * Spatial autocorrect reads the word before, as on iOS 2.1 (#438): after a word often followed
+     * by another, that word beats a closer key (« J'aime bié » → « bien », not « vie »). Acts only
+     * with [DEBUG_SPATIAL_AUTOCORRECT] on. Read in debuggable builds only, shown in no settings
+     * screen, set with `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_SPATIAL_CONTEXT = booleanPreferencesKey("debug_spatial_context")
+
+    /**
+     * Typing fixes from iOS 2.1 (#443): a key's gesture starts only with its own finger, so an
+     * overlapping roll no longer types a letter twice; a held letter whose accents opened is typed
+     * while the finger stays on its key; a Return tap aimed at the apostrophe after « c », « l »,
+     * « qu »… types the apostrophe. Read in debuggable builds only, shown in no settings screen, set
+     * with `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_IOS_TYPING_FIXES = booleanPreferencesKey("debug_ios_typing_fixes")
+
+    /**
+     * « Coller la transcription » from iOS 2.1 (#439): a keyboard dictation that finishes after the
+     * user left the field, or with the keyboard hidden, is never typed on its own; the keyboard
+     * offers it for ten minutes as a pill. Read in debuggable builds only, shown in no settings
+     * screen, set with `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_PASTE_TRANSCRIPTION = booleanPreferencesKey("debug_paste_transcription")
+
+    /**
+     * English rules from iOS 2.1 (#437): on an English keyboard, `i` and `im` take the pronoun's
+     * capital mid-sentence, `wont` becomes `won't`, and `its`/`it's`, `id`/`I'd`, `well`/`we'll`…
+     * are chosen from the words around them. Read in debuggable builds only, shown in no settings
+     * screen, set with `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_ENGLISH_RULES = booleanPreferencesKey("debug_english_rules")
+
+    /**
+     * Bilingual autocorrect from iOS 2.1 (#433), parts 1 to 4: a French keyboard also reads the
+     * English dictionary and an English keyboard the French one. Space keeps a word of that language
+     * rather than correcting it (`call` is no `camp`, `Its` starting a sentence no `Ils`), and takes
+     * its fix of a typo the keyboard's language cannot fix (`teh` → `the`) or, after words of that
+     * language, of one both fix (`see you tomorrow jusge` → `judge`). Once the words typed lean to the
+     * other language (two clearly English words in a row from a fresh window, more after a long run in
+     * one language), that language corrects and suggests until the words lean back. A possessive the
+     * next word shows as a contraction is written so (`its raining` → `it's raining`), and the spatial
+     * decoder reads a word in the window's language, never splitting one the other language has. Read in
+     * debuggable builds only, shown in no settings screen, set with
+     * `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     *
+     * Since part 5 an alias of [KEYBOARD_BILINGUAL_AUTOCORRECT] turned on, for the bench and earlier
+     * proofs: on, the check acts whatever the settings switch says, with the same partner rule.
+     */
+    val DEBUG_BILINGUAL_AUTOCORRECT = booleanPreferencesKey("debug_bilingual_autocorrect")
+
+    /**
+     * Shows the « Correction bilingue » switch in Settings › Keyboard and lets
+     * [KEYBOARD_BILINGUAL_AUTOCORRECT] act, on by default (#433, part 5), until Pierre has tested it on
+     * his phone. Read in debuggable builds only, set with `tools/keyboard-bench/dictus_prefs.py`. Off
+     * when unset: no switch, and the check off unless [DEBUG_BILINGUAL_AUTOCORRECT] is on.
+     */
+    val DEBUG_BILINGUAL_SETTING_VISIBLE = booleanPreferencesKey("debug_bilingual_setting_visible")
+
+    /**
+     * The suggestion bar of iOS 2.1 (#434): the word Space writes in a neutral capsule rather than
+     * in bold, the undo chip a blue capsule. Display only. Read in debuggable builds only, shown in
+     * no settings screen, set with `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_SUGGESTION_CAPSULES = booleanPreferencesKey("debug_suggestion_capsules")
+
+    /**
+     * Swipe typing from iOS 2.1 (#432): slide from a letter through the letters of a word and lift,
+     * and the best reading goes in. The developer's switch, kept as an alias of
+     * [KEYBOARD_SWIPE_TYPING] while [DEBUG_SWIPE_SETTING_VISIBLE] is off: it alone turns swipe typing
+     * on then, as before the setting existed. Read in debuggable builds only, set with
+     * `tools/keyboard-bench/dictus_prefs.py`. Off when unset. Read through [SwipeTypingSettings].
+     */
+    val DEBUG_SWIPE_TYPING = booleanPreferencesKey("debug_swipe_typing")
+
+    /**
+     * Swipe typing's trail (#432): the last 0.45 s of the finger's path, drawn over the keys and
+     * fading on lift. The alias of [KEYBOARD_SWIPE_TRAIL] while [DEBUG_SWIPE_SETTING_VISIBLE] is
+     * off; acts only while swipe typing is on. Read in debuggable builds only, set with
+     * `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_SWIPE_TRAIL = booleanPreferencesKey("debug_swipe_trail")
+
+    /**
+     * Swipe typing's two rows in Réglages › Clavier (#432, PR 8), until Pierre has tried swipe
+     * typing on his phone. On: the rows show, and [KEYBOARD_SWIPE_TYPING] and
+     * [KEYBOARD_SWIPE_TRAIL] decide, on when unset as on iOS. Off: no row, and swipe typing follows
+     * [DEBUG_SWIPE_TYPING] and [DEBUG_SWIPE_TRAIL] as before, off when unset. Read in debuggable
+     * builds only, set with `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_SWIPE_SETTING_VISIBLE = booleanPreferencesKey("debug_swipe_setting_visible")
+
+    /**
+     * What's new (#442) until Pierre has tried it on his phone: the sheet after an update and the
+     * « Nouveautés » row of Réglages. Off: neither shows, and [LAST_VERSION_SEEN] is never read or
+     * written, so the real first showing stays intact. Read in debuggable builds only, set with
+     * `tools/keyboard-bench/dictus_prefs.py`. Off when unset.
+     */
+    val DEBUG_WHATS_NEW_VISIBLE = booleanPreferencesKey("debug_whats_new_visible")
+
+    // --- Dictus Pro (#3) ---
+    /**
+     * A purchase exists: the paid half of the Pro entitlement, iOS `SharedKeys.proActive`.
+     * Written only by a `ProUnlocker`; read through `ProStatus`, never directly.
+     */
+    val PRO_PAID = booleanPreferencesKey("pro_paid")
+
+    /** Debug builds only: grants Pro without a purchase (iOS #460). Read through `ProStatus`. */
+    val DEBUG_PRO_ENTITLEMENT_FORCED = booleanPreferencesKey("debug_pro_entitlement_forced")
+
+    /**
+     * Per-feature Pro switches (#207), iOS `ProFeature.settingsKey`. An unwritten key reads as on.
+     * Read and written only through `ProFeatureSwitches`.
+     */
+    val PRO_SMART_MODE_ENABLED = booleanPreferencesKey("pro_smart_mode_enabled")
+    val PRO_HISTORY_ENABLED = booleanPreferencesKey("pro_history_enabled")
+    val PRO_VOCABULARY_ENABLED = booleanPreferencesKey("pro_vocabulary_enabled")
+    val PRO_VOICE_NOTES_ENABLED = booleanPreferencesKey("pro_voice_notes_enabled")
 }

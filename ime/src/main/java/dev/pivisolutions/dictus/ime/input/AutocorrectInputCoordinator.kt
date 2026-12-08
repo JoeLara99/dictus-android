@@ -8,6 +8,19 @@ data class AutocorrectSuggestionSnapshot(
     val knownInputDominance: Boolean,
     val primaryCorrection: String?,
     val isLearnedWord: Boolean,
+    /**
+     * Space's decision comes from a rule (an app or brand name, a spelling chosen by the words
+     * before, an accent rule, a contraction), not from the trie's fuzzy search: the spatial
+     * decoder (#385) leaves it alone, whether the rule corrects the word or keeps it.
+     */
+    val ruleCorrection: Boolean = false,
+    /**
+     * The bilingual check (#433): the language that read the word (`fr`, `en`), whose spatial
+     * decoder reads its taps; null for the keyboard's language.
+     */
+    val language: String? = null,
+    /** The bilingual partner has the word as typed: the spatial decoder treats it as known and never splits it. */
+    val otherLanguageKnowsWord: Boolean = false,
 )
 
 enum class AutocorrectSpaceResult {
@@ -123,6 +136,47 @@ class AutocorrectInputCoordinator(
     val undoOffer: AutocorrectUndoOffer?
         get() = pendingUndo?.let { AutocorrectUndoOffer(it.undo.original, it.serial) }
 
+    /**
+     * The spatial decoder's correction for a word the rules did not settle (#385), or null to
+     * leave it to the trie. Asked only for a letter word that is neither learned nor an address,
+     * and whose correction, if any, is the trie's. It may replace a known word, and its
+     * correction may be two words ("je suis").
+     */
+    var spatialCorrection: (AutocorrectSuggestionSnapshot) -> String? = { null }
+
+    /**
+     * The personal dictionary shortcut before the cursor and its phrase (#424), or null. Asked
+     * first at every word end of an eligible field, before the suggestion evidence and whatever
+     * the autocorrect switch says, as iOS #1022: a shortcut expands with autocorrect off, with a
+     * digit, and after its expansion was undone. The shortcut is the whole text after the last space,
+     * so the end of an address (`a.qqc`) is none. Null leaves the word end as it was before #424.
+     */
+    var textReplacementAtCursor: () -> Pair<String, String>? = { null }
+
+    /**
+     * The English revision of the word before the one Space keeps (#437, iOS #1114), or null to
+     * leave it: the text to replace (`well see`) and what to write instead (`we'll see`). Given
+     * the word and the anchor, what was before the cursor right after the previous Space.
+     */
+    var contextRevision: (word: String, anchor: String?) -> Pair<String, String>? = { _, _ -> null }
+
+    /**
+     * The word before and [word], and what to write instead, when the word before was a contraction
+     * [word] shows (`its raining` → `it's raining`, #433), or null to decide [word] alone. Asked
+     * before [word] is decided, as iOS's space bar repairs across the space first
+     * (`DictusKeyboardBridge.swift:1111-1118`); null while bilingual autocorrect is off.
+     */
+    var repairAcrossSpace: (word: String) -> Pair<String, String>? = { null }
+
+    /** The last word end wrote a repair across the space ([repairAcrossSpace]). */
+    val lastSpaceRepairedAcrossSpace: Boolean
+        get() = lastSpaceDetail == CONTRACTION_ACROSS_SPACE
+
+    /** The text before the cursor right after a Space, kept for the next word's revision; null when off. */
+    var revisionAnchorAfterSpace: () -> String? = { null }
+
+    private var revisionAnchor: String? = null
+
     /** Reason for the most recent Space outcome. Read by the service for one log line. */
     var lastSpaceDiagnosis: AutocorrectSpaceDiagnosis? = null
         private set
@@ -198,7 +252,16 @@ class AutocorrectInputCoordinator(
         if (pending != null && !(AutocorrectTrigger.commitsWord(pending.undo.trailing) && pending.written == pending.undo.trailing)) {
             pendingUndo = null
         }
-        return onWordEnd(editor, trailing = " ", commitPlain = commitPlainSpace)
+        val result = onWordEnd(editor, trailing = " ", commitPlain = commitPlainSpace)
+        // No anchor after a shortcut's phrase: the user's own text is never revised (iOS #1114).
+        revisionAnchor = if (
+            result != AutocorrectSpaceResult.INDETERMINATE && lastSpaceDetail != TEXT_REPLACEMENT
+        ) {
+            revisionAnchorAfterSpace()
+        } else {
+            null
+        }
+        return result
     }
 
     /**
@@ -217,17 +280,38 @@ class AutocorrectInputCoordinator(
         val offered = suggestionSnapshot
         expectedSuggestion = null
         suggestionSnapshot = null
+        val shortcut = if (sessionActive && autocorrectEligible) textReplacementAtCursor() else null
+        if (shortcut != null) {
+            return replaceWord(
+                editor, shortcut.first, shortcut.second, trailing, commitPlain,
+                detail = TEXT_REPLACEMENT, textReplacement = true,
+            )
+        }
+        val repair = offered?.takeIf {
+            sessionActive && autocorrectEligible && runtimeEnabled && AutocorrectToken.isLetterToken(it.input)
+        }?.let { repairAcrossSpace(it.input) }
+        if (repair != null) {
+            // Both words are replaced, with the usual undo chip, which learns neither.
+            return replaceWord(
+                editor, repair.first, repair.second, trailing, commitPlain, detail = CONTRACTION_ACROSS_SPACE,
+            )
+        }
         val identityEligible = sessionActive && autocorrectEligible && runtimeEnabled &&
             expected != null &&
             expected.session == session &&
             offered != null &&
             expected.requestId == offered.requestId &&
             expected.input == offered.input
+        val spatial = offered?.takeIf {
+            identityEligible && !AddressLikeToken.matches(it.input) && AutocorrectToken.isLetterToken(it.input) &&
+                !it.isLearnedWord && !it.ruleCorrection
+        }?.let(spatialCorrection)
         val correction = offered?.primaryCorrection
         val applicable = when {
             !identityEligible || offered == null -> null
             AddressLikeToken.matches(offered.input) -> null
             !AutocorrectToken.isLetterToken(offered.input) -> null
+            spatial != null -> offered to spatial
             offered.isKnownWord && !offered.knownInputDominance -> null
             offered.isLearnedWord -> null
             correction == null || !AutocorrectToken.isLetterToken(correction) -> null
@@ -244,19 +328,42 @@ class AutocorrectInputCoordinator(
                 offered.isLearnedWord -> AutocorrectSpaceDiagnosis.INPUT_LEARNED
                 else -> AutocorrectSpaceDiagnosis.NO_CANDIDATE
             }
+            // The word stays, and it may decide the one before: `well see` → `we'll see`.
+            val revision = offered?.takeIf {
+                identityEligible && !AddressLikeToken.matches(it.input) && AutocorrectToken.isLetterToken(it.input)
+            }?.let { contextRevision(it.input, revisionAnchor) }
+            if (revision != null) {
+                return replaceWord(editor, revision.first, revision.second, trailing, commitPlain, detail = CONTEXT_REVISION)
+            }
             commitPlain()
             onTextTyped(trailing)
             return AutocorrectSpaceResult.PLAIN_SPACE
         }
         val (evidence, candidate) = applicable
+        return replaceWord(
+            editor, evidence.input, candidate, trailing, commitPlain,
+            detail = if (spatial != null) "SPATIAL" else null,
+        )
+    }
 
+    /** Writes [candidate] in place of [original], or [commitPlain] when the editor refuses it. */
+    private fun replaceWord(
+        editor: AutocorrectEditor,
+        original: String,
+        candidate: String,
+        trailing: String,
+        commitPlain: () -> Unit,
+        detail: String?,
+        textReplacement: Boolean = false,
+    ): AutocorrectSpaceResult {
         return when (
             val result = AutocorrectEditorTransaction.apply(
                 editor = editor,
-                original = evidence.input,
+                original = original,
                 correction = candidate,
                 identityEligible = true,
                 trailing = trailing,
+                textReplacement = textReplacement,
             )
         ) {
             is AutocorrectTransactionResult.Applied -> {
@@ -272,7 +379,7 @@ class AutocorrectInputCoordinator(
                     },
                 )
                 lastSpaceDiagnosis = AutocorrectSpaceDiagnosis.APPLIED
-                lastSpaceDetail = null
+                lastSpaceDetail = detail
                 AutocorrectSpaceResult.CORRECTED
             }
             is AutocorrectTransactionResult.IndeterminateMutation -> {
@@ -407,8 +514,10 @@ class AutocorrectInputCoordinator(
             )
         ) {
             is AutocorrectTransactionResult.Restored -> {
-                // A host with no refusal memory learns on the tap, as iOS does there (#872).
-                if (pending.personalizedLearningAllowed) {
+                // A host with no refusal memory learns on the tap, as iOS does there (#872). A
+                // shortcut is not a word to learn, and expands again when typed again (iOS #1022),
+                // nor are the two words of an English revision (#437).
+                if (pending.personalizedLearningAllowed && !pending.undo.textReplacement && ' ' !in pending.undo.original) {
                     learnRejectedWord(pending.undo.original)
                 }
                 AutocorrectUndoResult.RESTORED
@@ -420,6 +529,7 @@ class AutocorrectInputCoordinator(
 
     /** Invalidates both the undo offer and suggestion evidence (another kind of edit). */
     fun onOtherInput() {
+        revisionAnchor = null
         pendingUndo = null
         expectedSuggestion = null
         suggestionSnapshot = null
@@ -474,9 +584,16 @@ class AutocorrectInputCoordinator(
     }
 
     private fun clearTransientState() {
+        revisionAnchor = null
         reportedCursor = null
         expectedSuggestion = null
         suggestionSnapshot = null
         pendingUndo = null
+    }
+
+    private companion object {
+        const val TEXT_REPLACEMENT = "TEXT_REPLACEMENT"
+        const val CONTEXT_REVISION = "CONTEXT_REVISION"
+        const val CONTRACTION_ACROSS_SPACE = "CONTRACTION_ACROSS_SPACE"
     }
 }

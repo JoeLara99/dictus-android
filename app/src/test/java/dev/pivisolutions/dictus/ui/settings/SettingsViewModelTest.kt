@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import dev.pivisolutions.dictus.core.preferences.PreferenceKeys
+import dev.pivisolutions.dictus.core.premium.ProStatus
 import dev.pivisolutions.dictus.ime.language.KeyboardLayout
 import dev.pivisolutions.dictus.ime.language.KeyboardLayoutPreference
 import dev.pivisolutions.dictus.ime.language.SupportedLanguage
@@ -62,7 +63,7 @@ class SettingsViewModelTest {
         fakeDataStore = FakeDataStore()
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         modelManager = ModelManager(context)
-        viewModel = SettingsViewModel(fakeDataStore, modelManager)
+        viewModel = SettingsViewModel(fakeDataStore, modelManager, ProStatus(fakeDataStore, debugBuild = true))
     }
 
     @After
@@ -114,13 +115,27 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `the Debug Pro override is off by default and flips on and off`() = testScope.runTest {
+        assertFalse(viewModel.debugProEntitlementForced.value)
+
+        viewModel.toggleDebugProEntitlementForced()
+        advanceUntilIdle()
+        assertTrue(viewModel.debugProEntitlementForced.value)
+        assertEquals(true, fakeDataStore.data.first()[PreferenceKeys.DEBUG_PRO_ENTITLEMENT_FORCED])
+
+        viewModel.toggleDebugProEntitlementForced()
+        advanceUntilIdle()
+        assertFalse(viewModel.debugProEntitlementForced.value)
+    }
+
+    @Test
     fun `keyboard language defaults to French and survives ViewModel restart`() = testScope.runTest {
         assertEquals("fr", viewModel.keyboardLanguage.value)
         viewModel.setKeyboardLanguage("en")
         advanceUntilIdle()
         assertEquals("en", viewModel.keyboardLanguage.value)
 
-        val restarted = SettingsViewModel(fakeDataStore, modelManager)
+        val restarted = SettingsViewModel(fakeDataStore, modelManager, ProStatus(fakeDataStore, debugBuild = true))
         advanceUntilIdle()
         assertEquals("en", restarted.keyboardLanguage.value)
     }
@@ -179,9 +194,97 @@ class SettingsViewModelTest {
 
         assertFalse(viewModel.autocorrectEnabled.value)
         assertTrue(viewModel.suggestionsEnabled.value)
-        val restarted = SettingsViewModel(fakeDataStore, modelManager)
+        val restarted = SettingsViewModel(fakeDataStore, modelManager, ProStatus(fakeDataStore, debugBuild = true))
         advanceUntilIdle()
         assertFalse(restarted.autocorrectEnabled.value)
+    }
+
+    @Test
+    fun `the toolbar paste offer is off by default and persists once switched on`() = testScope.runTest {
+        assertEquals("keyboard_paste_offer_enabled", PreferenceKeys.KEYBOARD_PASTE_OFFER_ENABLED.name)
+        assertFalse(viewModel.pasteOfferEnabled.value)
+
+        viewModel.togglePasteOffer()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.pasteOfferEnabled.value)
+        val restarted = SettingsViewModel(fakeDataStore, modelManager, ProStatus(fakeDataStore, debugBuild = true))
+        advanceUntilIdle()
+        assertTrue(restarted.pasteOfferEnabled.value)
+    }
+
+    @Test
+    fun `keeping autocorrect mid-field is off by default and persists once on`() = testScope.runTest {
+        assertEquals("keep_autocorrect_mid_field_enabled", PreferenceKeys.KEEP_AUTOCORRECT_MID_FIELD_ENABLED.name)
+        assertFalse(viewModel.keepAutocorrectMidFieldEnabled.value)
+
+        viewModel.toggleKeepAutocorrectMidField()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.keepAutocorrectMidFieldEnabled.value)
+        val restarted = SettingsViewModel(fakeDataStore, modelManager, ProStatus(fakeDataStore, debugBuild = true))
+        advanceUntilIdle()
+        assertTrue(restarted.keepAutocorrectMidFieldEnabled.value)
+    }
+
+    @Test
+    fun `the bilingual switch is hidden until its debug switch shows it, then on by default`() = testScope.runTest {
+        assertEquals(null, viewModel.bilingualRow.value)
+
+        fakeDataStore.edit { it[PreferenceKeys.DEBUG_BILINGUAL_SETTING_VISIBLE] = true }
+        advanceUntilIdle()
+
+        assertEquals(BilingualRowState(offered = true, checked = true), viewModel.bilingualRow.value)
+        viewModel.toggleBilingualAutocorrect()
+        advanceUntilIdle()
+        assertEquals(BilingualRowState(offered = true, checked = false), viewModel.bilingualRow.value)
+        assertEquals(false, fakeDataStore.data.first()[PreferenceKeys.KEYBOARD_BILINGUAL_AUTOCORRECT])
+    }
+
+    @Test
+    fun `on an English keyboard the bilingual switch shows off until turned on, which chooses French`() = testScope.runTest {
+        fakeDataStore.edit {
+            it[PreferenceKeys.DEBUG_BILINGUAL_SETTING_VISIBLE] = true
+            it[PreferenceKeys.KEYBOARD_LANGUAGE] = "en"
+        }
+        advanceUntilIdle()
+        assertEquals(BilingualRowState(offered = true, checked = false), viewModel.bilingualRow.value)
+
+        viewModel.toggleBilingualAutocorrect()
+        advanceUntilIdle()
+
+        assertEquals(BilingualRowState(offered = true, checked = true), viewModel.bilingualRow.value)
+        assertEquals("fr", fakeDataStore.data.first()[PreferenceKeys.KEYBOARD_PARTNER_LANGUAGE])
+    }
+
+    @Test
+    fun `on a Spanish keyboard the bilingual switch is off, disabled, and keeps the stored choice`() = testScope.runTest {
+        fakeDataStore.edit {
+            it[PreferenceKeys.DEBUG_BILINGUAL_SETTING_VISIBLE] = true
+            it[PreferenceKeys.KEYBOARD_LANGUAGE] = "es"
+        }
+        advanceUntilIdle()
+        assertEquals(BilingualRowState(offered = false, checked = false), viewModel.bilingualRow.value)
+
+        viewModel.toggleBilingualAutocorrect()
+        advanceUntilIdle()
+
+        assertEquals(null, fakeDataStore.data.first()[PreferenceKeys.KEYBOARD_BILINGUAL_AUTOCORRECT])
+    }
+
+    @Test
+    fun `personal dictionary shortcuts are off by default and persist once on`() = testScope.runTest {
+        assertEquals("text_replacements_enabled", PreferenceKeys.TEXT_REPLACEMENTS_ENABLED.name)
+        assertFalse(viewModel.textReplacementsEnabled.value)
+
+        viewModel.toggleTextReplacements()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.textReplacementsEnabled.value)
+        assertTrue(viewModel.autocorrectEnabled.value)
+        val restarted = SettingsViewModel(fakeDataStore, modelManager, ProStatus(fakeDataStore, debugBuild = true))
+        advanceUntilIdle()
+        assertTrue(restarted.textReplacementsEnabled.value)
     }
 
     @Test

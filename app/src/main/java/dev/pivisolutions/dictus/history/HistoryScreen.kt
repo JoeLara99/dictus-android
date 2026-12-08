@@ -1,6 +1,14 @@
 package dev.pivisolutions.dictus.history
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.semantics.Role
+import dev.pivisolutions.dictus.ui.settings.DictusToggle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +76,10 @@ import androidx.compose.runtime.collectAsState
 import dev.pivisolutions.dictus.R
 import dev.pivisolutions.dictus.core.theme.LocalDictusColors
 import dev.pivisolutions.dictus.core.ui.GlassCard
+import dev.pivisolutions.dictus.core.vocabulary.VocabularyEntry
+import dev.pivisolutions.dictus.vocabulary.VocabularyEditorSheet
+import dev.pivisolutions.dictus.vocabulary.VocabularyEditorSubject
+import dev.pivisolutions.dictus.vocabulary.VocabularyViewModel
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,9 +89,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun HistoryRoute(
     onBack: () -> Unit,
+    historySwitch: Boolean? = null,
+    onHistorySwitchChange: (Boolean) -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel(),
+    vocabularyViewModel: VocabularyViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val vocabularyEntries by vocabularyViewModel.entries.collectAsState()
+    val isVocabularyAvailable by vocabularyViewModel.isAvailable.collectAsState()
     val historyActions = rememberHistoryActions()
     HistoryScreen(
         state = state,
@@ -95,8 +112,21 @@ fun HistoryRoute(
         onCopy = historyActions::copy,
         onShare = historyActions::share,
         onFailureShown = viewModel::consumeFailure,
+        historySwitch = historySwitch,
+        onHistorySwitchChange = onHistorySwitchChange,
+        vocabulary = HistoryVocabulary(vocabularyEntries, isVocabularyAvailable, vocabularyViewModel::save),
     )
 }
+
+/**
+ * What the detail needs from the vocabulary for « Ajouter au vocabulaire » (#210): the stored
+ * terms for the sheet's duplicate and merge checks, the gate, and the sheet's save.
+ */
+data class HistoryVocabulary(
+    val entries: List<VocabularyEntry> = emptyList(),
+    val isAvailable: Boolean = false,
+    val save: (entry: VocabularyEntry, isNew: Boolean, onResult: (Boolean) -> Unit) -> Unit = { _, _, _ -> },
+)
 
 @Composable
 fun HistoryScreen(
@@ -113,6 +143,9 @@ fun HistoryScreen(
     onCopy: (String) -> Unit = {},
     onShare: (String) -> Unit = {},
     onFailureShown: () -> Unit = {},
+    historySwitch: Boolean? = null,
+    onHistorySwitchChange: (Boolean) -> Unit = {},
+    vocabulary: HistoryVocabulary = HistoryVocabulary(),
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     // Screen-local like iOS HistoryView's `@State query`; saveable so it survives the detail screen.
@@ -194,7 +227,13 @@ fun HistoryScreen(
         }
     }
 
+    // Switched off from the hub (#202), the saved entries stay on screen, dimmed and locked,
+    // under the switch: iOS `proFeatureContent(isAvailable:)`. Nothing is deleted.
+    val isLocked = historySwitch == false
     val hasEntries = !state.isLoading && state.failure != HistoryFailure.LOAD && state.entries.isNotEmpty()
+    val canEdit = hasEntries && !isLocked
+    // A query left in place when the switch goes off would keep filtering a locked list (iOS).
+    LaunchedEffect(isLocked) { if (isLocked) query = "" }
     val visibleEntries = remember(state.entries, query) { TranscriptionSearch.filter(state.entries, query) }
 
     val selectedEntry = state.selectedEntryId?.let { selectedId ->
@@ -211,6 +250,7 @@ fun HistoryScreen(
             },
             onShare = { onShare(selectedEntry.text) },
             snackbarHostState = snackbarHostState,
+            vocabulary = vocabulary,
         )
         return
     }
@@ -235,14 +275,18 @@ fun HistoryScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 // Search and clear only make sense over a list that has something in it.
-                if (hasEntries) {
+                if (canEdit) {
                     TextButton(onClick = onRequestClear, modifier = Modifier.testTag("history_clear")) {
                         Text(stringResource(R.string.history_clear), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
 
-            if (hasEntries) {
+            if (historySwitch != null) {
+                HistorySwitchSection(isOn = historySwitch, onChange = onHistorySwitchChange)
+            }
+
+            if (canEdit) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -299,7 +343,10 @@ fun HistoryScreen(
                     )
                 }
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize().testTag("history_list"),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (isLocked) Modifier.alpha(LockedAlpha).lockedContent() else Modifier)
+                        .testTag("history_list"),
                     state = listState,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -413,8 +460,12 @@ private fun HistoryDetailScreen(
     onCopy: () -> Unit,
     onShare: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    vocabulary: HistoryVocabulary,
 ) {
     val metadata = historyMetadata(entry)
+    // The sheet started from a selection, null when closed. Opened here, over the transcript,
+    // as iOS: the selected word is the context, and it is the sheet « Ajouter un terme » opens.
+    var vocabularySubject by remember { mutableStateOf<VocabularyEditorSubject?>(null) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -456,14 +507,25 @@ private fun HistoryDetailScreen(
             }
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
+                    TranscriptText(
                         text = entry.text,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onBackground),
+                        isVocabularyAvailable = vocabulary.isAvailable,
+                        onAddToVocabulary = { vocabularySubject = VocabularyEditorSubject.Observed(it) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
+    }
+
+    vocabularySubject?.let { subject ->
+        VocabularyEditorSheet(
+            subject = subject,
+            entries = vocabulary.entries,
+            onSave = vocabulary.save,
+            onDismiss = { vocabularySubject = null },
+        )
     }
 }
 
@@ -485,4 +547,53 @@ private fun historyMetadata(entry: TranscriptionHistoryEntry): String {
     val seconds = (entry.durationMillis.coerceAtLeast(0L) / 1000.0).roundToInt()
     val duration = pluralStringResource(R.plurals.history_duration_seconds, seconds, seconds)
     return stringResource(R.string.history_metadata, dateTime, language, duration)
+}
+
+/**
+ * The History switch at the top of the screen the hub opens (#202), iOS `ProFeatureSwitchSection`
+ * for `.history`: the switch, and while it is off, why the list is locked and that nothing was
+ * deleted.
+ */
+@Composable
+private fun HistorySwitchSection(isOn: Boolean, onChange: (Boolean) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .toggleable(value = isOn, role = Role.Switch, onValueChange = onChange)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("history_switch"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.pro_feature_history),
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 17.sp,
+                modifier = Modifier.weight(1f),
+            )
+            DictusToggle(checked = isOn, onToggle = { onChange(!isOn) })
+        }
+        if (!isOn) {
+            Text(
+                text = stringResource(R.string.history_switch_off_footer),
+                color = LocalDictusColors.current.textSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
+            )
+        }
+    }
+}
+
+/** How far a switched-off history fades, iOS `ProFeatureDimming.opacity`. */
+private const val LockedAlpha = 0.45f
+
+/** Swallows every touch: a locked list is visible, never editable (iOS `allowsHitTesting(false)`). */
+private fun Modifier.lockedContent(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
 }

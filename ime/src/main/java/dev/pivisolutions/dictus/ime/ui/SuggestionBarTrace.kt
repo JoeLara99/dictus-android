@@ -47,8 +47,10 @@ object SuggestionBarTrace {
         get() = when (this) {
             is ToolbarCentreSlot.Error -> "Error"
             ToolbarCentreSlot.AppDictationInProgress -> "AppDictationInProgress"
+            ToolbarCentreSlot.PasteTranscription -> "PasteTranscription"
             ToolbarCentreSlot.DictationUndo -> "DictationUndo"
             ToolbarCentreSlot.Suggestions -> "Suggestions"
+            ToolbarCentreSlot.Paste -> "Paste"
             ToolbarCentreSlot.Empty -> "Empty"
         }
 }

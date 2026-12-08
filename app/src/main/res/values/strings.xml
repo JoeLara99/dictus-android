@@ -79,6 +79,17 @@
     <string name="settings_keyboard_sounds">Keyboard sounds</string>
     <string name="settings_suggestions">Suggestions</string>
     <string name="settings_autocorrect">Autocorrect</string>
+    <string name="settings_toolbar_paste">Paste button in the toolbar</string>
+    <string name="settings_keep_autocorrect_mid_field">Keep autocorrect when the app turns it off</string>
+    <string name="settings_text_replacements">Personal dictionary shortcuts</string>
+    <!-- Swipe typing (#432), iOS Localizable.xcstrings at 36049b92 -->
+    <string name="settings_swipe_typing">Swipe typing</string>
+    <string name="settings_swipe_trail">Show swipe trail</string>
+    <string name="settings_swipe_typing_footer">Slide your finger from letter to letter to type a word, then lift it. The trail draws the path under your finger.</string>
+    <string name="settings_section_corrections">Corrections</string>
+    <string name="settings_bilingual_autocorrect">Bilingual autocorrect</string>
+    <string name="settings_bilingual_autocorrect_footer">Corrects and suggests in your keyboard language and a second one at the same time, without switching keyboards. French and English only for now.</string>
+    <string name="settings_bilingual_autocorrect_unavailable">Not available for this keyboard language: switch the keyboard to French or English to use it.</string>
     <string name="settings_sounds">Sounds</string>
     <string name="settings_reset_learned_words">Reset learned words</string>
     <string name="settings_reset_learned_words_title">Reset learned words?</string>
@@ -90,6 +101,11 @@
     <string name="settings_theme">Theme</string>
     <string name="settings_version">Version</string>
     <string name="settings_debug_logs">Debug Logs</string>
+    <!-- Developer section, Debug builds only (#3, iOS #460) -->
+    <string name="settings_section_developer">Developer</string>
+    <string name="settings_debug_force_pro">Force Pro entitlement</string>
+    <string name="settings_debug_force_pro_off">Grants Pro without a purchase, so hidden Pro features can be tested on device. Off by default.</string>
+    <string name="settings_debug_force_pro_on">Every Pro feature behaves as if purchased. Nothing is for sale. Debug builds only.</string>
     <string name="settings_export_logs">Export debug logs</string>
     <string name="settings_licences">Licences</string>
     <string name="settings_github">GitHub</string>
@@ -132,7 +148,36 @@
     <string name="sound_settings_start_sound">Start</string>
     <string name="sound_settings_stop_sound">End</string>
     <string name="sound_settings_cancel_sound">Cancel</string>
+    <string name="settings_close_cd">Back</string>
     <string name="sound_settings_back_cd">Back</string>
+
+    <!-- Shared voice notes (#204), iOS DictusShare and VoiceNoteCardView -->
+    <string name="voice_notes_title">Voice notes</string>
+    <string name="voice_notes_back_cd">Back</string>
+    <string name="voice_notes_share_label">Transcribe with Dictus</string>
+    <string name="voice_notes_how_to">Share a voice message or an audio file to Dictus from WhatsApp, Telegram, Signal or Files: its text appears here.</string>
+    <string name="voice_notes_off_footer">Voice notes are off: a voice message shared to Dictus is not transcribed. Your settings are kept.</string>
+    <string name="voice_notes_empty">No voice notes yet.</string>
+    <string name="voice_notes_waiting">Waiting</string>
+    <string name="voice_notes_transcribing">Transcribing…</string>
+    <string name="voice_notes_paused">Transcribing voice notes is part of Dictus Pro. Waiting notes start again when Pro is active, and you can delete them at any time.</string>
+    <string name="voice_notes_transcript">Transcript</string>
+    <string name="voice_notes_copy">Copy</string>
+    <string name="voice_notes_copied">Copied!</string>
+    <string name="voice_notes_delete">Delete</string>
+    <string name="voice_notes_retry">Try again</string>
+    <string name="voice_notes_not_transcribed">Not transcribed</string>
+    <string name="voice_notes_failure_unreadable">This audio file could not be read.</string>
+    <string name="voice_notes_failure_too_long">This voice note is longer than 10 minutes, the longest Dictus transcribes.</string>
+    <string name="voice_notes_failure_no_speech">No words were detected in this voice note.</string>
+    <string name="voice_notes_failure_transcription">The transcription failed. Check that a model is installed, then try again.</string>
+    <string name="voice_notes_share_refused_title">Dictus cannot transcribe this</string>
+    <string name="voice_notes_share_ok">OK</string>
+    <string name="voice_notes_share_not_audio">This file is not an audio format Dictus can read.</string>
+    <string name="voice_notes_share_could_not_receive">Dictus could not receive this file.</string>
+    <string name="voice_notes_share_needs_pro">Transcribing voice notes is part of Dictus Pro. Open Dictus to find out more.</string>
+    <string name="voice_notes_share_unavailable">Transcribing voice notes is not available in this version of Dictus.</string>
+    <string name="voice_notes_share_switched_off">Voice notes are switched off. Turn them back on in Dictus, under Dictus Pro.</string>
 
     <!-- DebugLogsScreen -->
     <string name="debug_logs_title">Debug Logs</string>
@@ -166,6 +211,11 @@
     <!-- LicencesScreen -->
     <string name="licences_title">Licences</string>
     <string name="licences_back_cd">Back</string>
+    <!-- What's new after an update (#442) -->
+    <string name="settings_whats_new">What\'s new</string>
+    <string name="whats_new_continue">Continue</string>
+    <string name="whats_new_back_cd">Back</string>
+    <string name="licences_frequencywords_notice">CC BY-SA 4.0\n\nThe French keyboard’s everyday words (kiffer, chelou, relou, wesh…) are taken from the 2018 French list of FrequencyWords (OpenSubtitles 2018, revision 525f9b56). Dictus kept only those words, dropped the counts and lowercased them. This adapted list is shared under the same licence.\n\nhttps://creativecommons.org/licenses/by-sa/4.0/</string>
 
     <!-- ImeStatusCard -->
     <string name="ime_status_active">Dictus keyboard active</string>
@@ -192,7 +242,6 @@
     <!-- FakeSettingsCard (onboarding step 3 — mimics Android system UI, strings intentionally in English) -->
     <string name="fake_settings_manage_keyboards">Manage keyboards</string>
     <string name="fake_settings_gboard_subtitle">Multilingual typing</string>
-    <string name="fake_settings_dictus_subtitle">QWERTY (English)</string>
 
     <!-- ModelCard — Parakeet provider -->
     <!-- Model languages (issue #133) -->
@@ -215,6 +264,59 @@
     <string name="ram_warning_dialog_message">This model requires 8+ GB of RAM. Your device does not have enough memory to run it.</string>
     <string name="dialog_continue">Continue</string>
     <string name="dialog_cancel">Cancel</string>
+
+    <!-- Custom vocabulary (#203, #208), iOS VocabularyListView -->
+    <string name="vocabulary_title">Vocabulary</string>
+    <string name="vocabulary_back_cd">Back</string>
+    <string name="vocabulary_off_footer">Vocabulary is off. Your terms are kept, and replace nothing until you turn it back on.</string>
+    <string name="vocabulary_section_terms">Your terms</string>
+    <string name="vocabulary_empty">No terms yet. Add the words Dictus gets wrong.</string>
+    <string name="vocabulary_terms_footer">When Dictus writes one of these variants, it is replaced by your spelling.</string>
+    <string name="vocabulary_write_failed">Could not save. Your device may be out of storage.</string>
+    <string name="vocabulary_add">Add a term</string>
+    <string name="vocabulary_limit_reached">You have reached the limit of %1$d terms. Delete one to add another.</string>
+    <string name="vocabulary_reset">Reset vocabulary</string>
+    <string name="vocabulary_reset_title">Reset vocabulary?</string>
+    <string name="vocabulary_reset_message">Every term and every variant will be deleted. Your transcriptions will no longer be corrected.</string>
+    <string name="vocabulary_replaces">Replaces: %1$s</string>
+    <string name="vocabulary_waiting">Waiting for misspellings</string>
+    <string name="vocabulary_delete">Delete</string>
+    <string name="vocabulary_editor_new">New term</string>
+    <string name="vocabulary_editor_edit">Edit term</string>
+    <string name="vocabulary_editor_save">Save</string>
+    <string name="vocabulary_editor_term_header">The correct spelling</string>
+    <string name="vocabulary_editor_term_placeholder">Which term?</string>
+    <string name="vocabulary_editor_term_footer">The spelling Dictus should write.</string>
+    <string name="vocabulary_editor_merge">Already in your vocabulary. This variant will be added to it.</string>
+    <string name="vocabulary_editor_merge_switched_off">Already in your vocabulary, switched off. The variant is added but applies only once you switch the term back on.</string>
+    <string name="history_add_to_vocabulary">Add to Vocabulary</string>
+    <string name="vocabulary_editor_duplicate">This term is already in your vocabulary.</string>
+    <string name="vocabulary_editor_variants_header">What Dictus writes instead</string>
+    <string name="vocabulary_editor_variants_placeholder">How does Dictus write it instead?</string>
+    <string name="vocabulary_editor_variants_optional">Optional. Without a misspelling, this term changes nothing yet. Add one when you spot it.</string>
+    <string name="vocabulary_editor_variants_footer">Separated by commas. Dictus replaces each of them with your spelling.</string>
+    <string name="vocabulary_editor_merge_off">Already in your vocabulary, switched off. The variant is added but applies only once you switch the term back on.</string>
+    <string name="vocabulary_analyze">Analyze my transcriptions</string>
+    <string name="vocabulary_analyze_footer">Words from your History that Dictus may be getting wrong.</string>
+    <string name="vocabulary_suggestions_title">Suggestions from History</string>
+    <string name="vocabulary_suggestions_empty">No suggestions for now. A suggestion appears here when Dictus writes differently a word you typed on the keyboard, or when an unknown word comes back in at least two dictations.</string>
+    <string name="vocabulary_suggestions_learned_header">Words you typed that Dictus writes differently</string>
+    <string name="vocabulary_suggestions_learned_footer">Add opens a new term with your spelling and what Dictus wrote instead, both filled in. Ignore hides the suggestion for good.</string>
+    <string name="vocabulary_suggestions_unknown_header">Not in the dictionary, seen in several dictations</string>
+    <string name="vocabulary_suggestions_unknown_footer">Add opens a new term with this word as what Dictus writes instead: you type the correct spelling. Ignore hides the word for good.</string>
+    <string name="vocabulary_suggestions_written_as">Written as: %1$s</string>
+    <string name="vocabulary_suggestions_also_written">Also written: %1$s</string>
+    <string name="vocabulary_suggestions_add">Add</string>
+    <string name="vocabulary_suggestions_ignore">Ignore</string>
+    <plurals name="vocabulary_suggestions_dictations">
+        <item quantity="one">In %1$d dictation</item>
+        <item quantity="other">In %1$d dictations</item>
+    </plurals>
+    <plurals name="vocabulary_reset_confirm">
+        <item quantity="one">Forget %1$d term</item>
+        <item quantity="other">Forget %1$d terms</item>
+    </plurals>
+
     <string name="dialog_ok">OK</string>
 
     <!-- ModelCard -->
@@ -284,6 +386,7 @@
     <string name="history_clear_title">Clear history?</string>
     <string name="history_clear_body">Every transcription saved on this device will be deleted. This cannot be undone.</string>
     <string name="history_clear_confirm">Delete all</string>
+    <string name="history_switch_off_footer">History is off: new dictations are not saved. Those already saved are kept.</string>
 
     <!-- RecordingScreen -->
     <string name="recording_result_title">Result</string>
@@ -342,4 +445,73 @@
     <string name="model_preparation_download_continues">The download continues if you leave the app.</string>
     <string name="model_preparation_close">Close</string>
 
+    <!-- Send feedback (#373), texts from the iOS form (#565, #981) -->
+    <string name="feedback_title">Send feedback</string>
+    <string name="feedback_back_cd">Back</string>
+    <string name="feedback_from">From</string>
+    <string name="feedback_name">Your name</string>
+    <string name="feedback_email">Email (optional)</string>
+    <string name="feedback_from_footer">A name is required. A pseudonym is fine. Give an email only if you want a reply.</string>
+    <string name="feedback_email_invalid">This email address looks incomplete.</string>
+    <string name="feedback_name_too_long">The name is limited to 100 characters.</string>
+    <string name="feedback_type">Type</string>
+    <string name="feedback_type_bug">Bug</string>
+    <string name="feedback_type_idea">Idea</string>
+    <string name="feedback_type_other">Other</string>
+    <string name="feedback_prompt_bug">What happened, and what did you expect?</string>
+    <string name="feedback_prompt_idea">Your idea</string>
+    <string name="feedback_prompt_other">Your message</string>
+    <string name="feedback_message_overflow">Characters over the 4,000 limit: %1$d</string>
+    <string name="feedback_attach_log">Attach the debug log</string>
+    <string name="feedback_see_log">See what will be sent</string>
+    <string name="feedback_log_title">What will be sent</string>
+    <string name="feedback_log_reading">Reading the debug log…</string>
+    <string name="feedback_log_empty">The debug log is empty.</string>
+    <string name="feedback_log_covers">If you attach the debug log, it covers Dictus\'s most recent activity.</string>
+    <string name="feedback_log_no_text">It contains neither your transcriptions nor what you type.</string>
+    <string name="feedback_log_contents">It contains the Android and Dictus versions, your device model, and the identifiers of the apps you used the keyboard in. You can read it before sending.</string>
+    <string name="feedback_also_sent">Also sent</string>
+    <string name="feedback_device">Device</string>
+    <string name="feedback_locale">Language and region</string>
+    <string name="feedback_revision">Code revision</string>
+    <string name="feedback_send">Send</string>
+    <string name="feedback_retry">Retry</string>
+    <string name="feedback_share">Share instead</string>
+    <string name="feedback_ask_log_title">Attach the debug log?</string>
+    <string name="feedback_ask_log_attach">Attach</string>
+    <string name="feedback_ask_log_send_without">Send without</string>
+    <string name="feedback_failed_unreachable">Dictus could not reach the server. Your message is kept.</string>
+    <string name="feedback_failed_rate_limited_minutes">Too many reports came from this network. Try again in %1$d minutes.</string>
+    <string name="feedback_failed_rate_limited">Too many reports came from this network. Try again in a minute.</string>
+    <string name="feedback_failed_delivery">The server could not deliver your report. Your message is kept.</string>
+    <string name="feedback_failed_unavailable">Feedback is unavailable right now. Your message is kept.</string>
+    <string name="feedback_failed_rejected">The server refused this report. Share it instead.</string>
+    <string name="feedback_sent">Sent. Thank you.</string>
+    <string name="feedback_done">Done</string>
+
+
+    <!-- Dictus Pro hub and Home card (#207), iOS ProHubSections / ProBannerView -->
+    <string name="pro_title" translatable="false">Dictus Pro</string>
+    <string name="pro_hub_tagline">Your voice, unlimited</string>
+    <string name="pro_hub_close_cd">Close</string>
+    <string name="pro_feature_on">On</string>
+    <string name="pro_feature_off">Off</string>
+    <string name="pro_feature_smart_mode">Smart Mode</string>
+    <string name="pro_feature_smart_mode_description">Reformulate your text with on-device AI</string>
+    <string name="pro_feature_history">History search</string>
+    <string name="pro_feature_history_description">Find any past dictation in seconds</string>
+    <string name="pro_feature_vocabulary">Vocabulary</string>
+    <string name="pro_feature_vocabulary_description">Teach Dictus your technical terms</string>
+    <string name="pro_feature_voice_notes">Voice notes</string>
+    <string name="pro_feature_voice_notes_description">Transcribe the voice messages you receive</string>
+    <!-- Verbatim English on iOS too: Debug builds only, read by the maintainer. -->
+    <string name="pro_hub_debug_forced" translatable="false">Pro is forced on by the Developer switch in Settings. Nothing is for sale in this build. Debug builds only.</string>
+    <string name="pro_hub_terms">Terms of Service</string>
+    <string name="pro_hub_privacy">Privacy</string>
+    <string name="pro_settings_active_cd">Pro active</string>
+    <plurals name="pro_home_card_active_features">
+        <item quantity="one">%d feature on</item>
+        <item quantity="other">%d features on</item>
+    </plurals>
+    <string name="pro_home_card_all_off">All Pro features are off</string>
 </resources>

@@ -1,5 +1,6 @@
 package dev.pivisolutions.dictus.ime.ui
 
+import android.view.MotionEvent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,12 +11,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -29,8 +33,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -53,15 +59,36 @@ import dev.pivisolutions.dictus.ime.R
 import dev.pivisolutions.dictus.ime.haptics.HapticHelper
 import dev.pivisolutions.dictus.ime.input.BackspaceDeletion
 import dev.pivisolutions.dictus.ime.input.BackspaceRepeatPolicy
+import dev.pivisolutions.dictus.ime.input.DeleteSwipeMove
+import dev.pivisolutions.dictus.ime.input.DeleteWordSwipe
+import dev.pivisolutions.dictus.ime.input.ReturnKeyRole
 import dev.pivisolutions.dictus.ime.input.TrackpadMotionAccumulator
 import dev.pivisolutions.dictus.ime.model.KeyDefinition
 import dev.pivisolutions.dictus.ime.model.KeyType
+import dev.pivisolutions.dictus.ime.spatial.KeyPlacement
+import dev.pivisolutions.dictus.ime.spatial.LocalKeyTouches
+import dev.pivisolutions.dictus.ime.spatial.LocalSwipeTrail
+import dev.pivisolutions.dictus.ime.spatial.LocalSwipeTyping
+import dev.pivisolutions.dictus.ime.spatial.SwipeTyping
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import timber.log.Timber
+
+/** Room kept between the accent popup and each screen edge. */
+private val ACCENT_POPUP_SCREEN_INSET = 4.dp
+
+/**
+ * Two letter-key fixes from iOS 2.1 (#443), on together with [LocalApostropheReturnTaps]:
+ * - a letter key's gesture starts only when its own finger lands, as the space bar's does. Off, a
+ *   key whose letter another finger's lift already typed, still held, restarts on the next
+ *   finger's landing and types its letter again: « errt » for an overlapping roll on e, r, t;
+ * - a held letter whose accents opened picks none while the finger stays on its own key, so the
+ *   letter is typed. Off, a drift of 8 dp picks the accent above the finger: « ë » for a held « e ».
+ */
+val LocalIosTypingFixes = staticCompositionLocalOf { false }
 
 internal val KeyPressedSemantics = SemanticsPropertyKey<Boolean>("KeyPressed")
 internal var SemanticsPropertyReceiver.keyPressed by KeyPressedSemantics
@@ -73,19 +100,30 @@ internal fun pressedKeyBackground(
 ): Color = if (isPressed) lerp(releasedColor, keyTextColor, 0.18f) else releasedColor
 
 /**
- * Waits until the delete gesture that started with [pointerId] ends and returns why:
- * the finger lifted or the system cancelled the pointer (a cancel arrives as an
- * unpressed change), the pointer left the key, or something else took the pointer.
+ * Follows the delete gesture that started with [pointerId] until it ends and returns why: the
+ * finger lifted or the system cancelled the pointer (a cancel arrives as an unpressed change), or
+ * something else took the pointer. Each move goes to [onMove], also once the finger is off the
+ * key: the delete slide (#408) keeps the finger on delete for its whole touch. [onSlidOff] is
+ * called once, the first time the pointer leaves the key.
  */
-private suspend fun AwaitPointerEventScope.awaitDeleteGestureEnd(pointerId: PointerId): String {
+private suspend fun AwaitPointerEventScope.followDeleteGesture(
+    pointerId: PointerId,
+    onSlidOff: () -> Unit,
+    onMove: (x: Float) -> Unit,
+): String {
+    var slidOff = false
     while (true) {
         val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
             ?: return "pointer lost"
         when {
             !change.pressed -> return "released"
             change.isConsumed -> return "consumed"
-            change.isOutOfBounds(size, extendedTouchPadding) -> return "slid off"
         }
+        if (!slidOff && change.isOutOfBounds(size, extendedTouchPadding)) {
+            slidOff = true
+            onSlidOff()
+        }
+        onMove(change.position.x)
     }
 }
 
@@ -100,7 +138,12 @@ private suspend fun AwaitPointerEventScope.awaitDeleteGestureEnd(pointerId: Poin
  * - Other keys: tap on release
  * - DELETE: custom pointer input for key-repeat (400ms delay, then every 100ms),
  *   stopped by release, pointer cancel, sliding off the key or disposal
+ *
+ * The gestures run on [touchArea], the drawn key grown into the gaps around it (#400); "the key"
+ * above is that area. The drawing, the popups and their anchors stay on the drawn key.
  */
+// `historical`: a swipe keeps every sample the screen took between two pointer events (#432).
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun KeyButton(
     key: KeyDefinition,
@@ -108,36 +151,66 @@ fun KeyButton(
     isCapsLock: Boolean = false,
     onPress: () -> Unit,
     onDeleteWord: () -> Unit = onPress,
+    onDeleteSwipeMove: (DeleteSwipeMove) -> DeleteWordSwipe.Change? = { null },
+    onDeleteSwipeEnd: () -> Unit = {},
     accentChars: List<String>? = null,
     onAccentSelected: ((String) -> Unit)? = null,
     onSound: (KeyType) -> Unit = {},
     labelsVisible: Boolean = true,
     onTrackpadActiveChange: (Boolean) -> Unit = {},
     onTrackpadMove: (Int) -> Unit = {},
+    touchArea: KeyTouchArea = KeyTouchArea.NONE,
+    returnKeyRole: ReturnKeyRole = ReturnKeyRole.NEWLINE,
+    onSwipedWord: (readings: List<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
     var isPressed by remember { mutableStateOf(false) }
+    // The preview shows the key as it was at touch-down, like the letter a tap types (#423).
+    var previewLabel by remember { mutableStateOf("") }
     var keyWidthPx by remember { mutableStateOf(0) }
     var keyPositionXPx by remember { mutableStateOf(0f) }
+    // Where a letter key is, and where it was touched, for the spatial decoder (#385).
+    val keyTouches = LocalKeyTouches.current.takeIf { key.type == KeyType.CHARACTER }
+    val placement = remember { KeyPlacement() }
+    if (keyTouches != null) {
+        DisposableEffect(keyTouches, key.output) {
+            keyTouches.register(key.output, placement)
+            onDispose { keyTouches.unregister(key.output, placement) }
+        }
+    }
+    // A letter touch may become a swipe (#432); null while swipe typing is off.
+    val swipeTyping = LocalSwipeTyping.current.takeIf { key.type == KeyType.CHARACTER }
+    if (swipeTyping != null) {
+        DisposableEffect(swipeTyping, key.output) {
+            swipeTyping.keys.register(key.output, placement)
+            onDispose { swipeTyping.keys.unregister(key.output, placement) }
+        }
+    }
     var showAccentPopup by remember { mutableStateOf(false) }
     var highlightedAccentIndex by remember { mutableStateOf<Int?>(null) }
     val showPreviewPopup = isPressed && key.type == KeyType.CHARACTER && !showAccentPopup
-    val accentCellWidthPx = with(density) { 44.dp.toPx() }
+    // Narrowed below 44 dp only when the list would not fit the screen on one row (#406).
+    val accentCellWidthPx = AccentPopupFit.optionWidth(
+        cellWidth = with(density) { 44.dp.toPx() },
+        availableWidth = view.rootView.width - with(density) { 2 * ACCENT_POPUP_SCREEN_INSET.toPx() },
+        count = accentChars?.size ?: 0,
+    )
     val selectionSlopPx = with(density) { 8.dp.toPx() }
 
     // Horizontal shift (px) needed to keep the accent popup within screen bounds.
     // Computed once and shared between the Popup offset and resolveAccentIndex().
-    val accentShiftPx = remember(keyWidthPx, keyPositionXPx, accentChars) {
+    val accentShiftPx = remember(keyWidthPx, keyPositionXPx, accentChars, accentCellWidthPx) {
         val accents = accentChars ?: return@remember 0
         if (accents.isEmpty() || keyWidthPx <= 0) return@remember 0
         val popupWidthPx = accents.size * accentCellWidthPx
         val naturalLeftPx = keyPositionXPx + (keyWidthPx - popupWidthPx) / 2f
         val screenWidthPx = view.rootView.width.toFloat()
+        val insetPx = with(density) { ACCENT_POPUP_SCREEN_INSET.toPx() }
         val clampedLeftPx = naturalLeftPx.coerceIn(
-            0f,
-            (screenWidthPx - popupWidthPx).coerceAtLeast(0f),
+            insetPx,
+            (screenWidthPx - popupWidthPx - insetPx).coerceAtLeast(insetPx),
         )
         (clampedLeftPx - naturalLeftPx).toInt()
     }
@@ -147,6 +220,7 @@ fun KeyButton(
         key.type == KeyType.SHIFT && isCapsLock -> DictusColors.AccentHighlight
         key.type == KeyType.SHIFT && isShifted -> DictusColors.Accent
         key.type == KeyType.CHARACTER || key.type == KeyType.SPACE -> LocalDictusColors.current.keyBackground
+        key.type == KeyType.RETURN && returnKeyRole.isAction -> LocalDictusColors.current.returnActionBackground
         else -> LocalDictusColors.current.keySpecialBackground
     }
     val keyTextColor = LocalDictusColors.current.keyText
@@ -171,10 +245,30 @@ fun KeyButton(
     // long-lived and would otherwise capture stale references.
     val currentOnPress = rememberUpdatedState(onPress)
     val currentOnDeleteWord = rememberUpdatedState(onDeleteWord)
+    val currentOnDeleteSwipeMove = rememberUpdatedState(onDeleteSwipeMove)
+    val currentOnDeleteSwipeEnd = rememberUpdatedState(onDeleteSwipeEnd)
     val currentOnAccentSelected = rememberUpdatedState(onAccentSelected)
     val currentOnSound = rememberUpdatedState(onSound)
     val currentOnTrackpadActiveChange = rememberUpdatedState(onTrackpadActiveChange)
     val currentOnTrackpadMove = rememberUpdatedState(onTrackpadMove)
+    val currentKeyTouches = rememberUpdatedState(keyTouches)
+    val currentSwipeTyping = rememberUpdatedState(swipeTyping)
+    val currentSwipeTrail = rememberUpdatedState(LocalSwipeTrail.current)
+    val currentShift = rememberUpdatedState(isShifted to isCapsLock)
+    val currentOnSwipedWord = rememberUpdatedState(onSwipedWord)
+    val currentOutput = rememberUpdatedState(key.output)
+    val currentDisplayLabel = rememberUpdatedState(displayLabel)
+    val currentIosTypingFixes = rememberUpdatedState(LocalIosTypingFixes.current)
+    // Return asks the apostrophe above it whether a tap at their border is its (#443).
+    val apostropheReturnTaps = LocalApostropheReturnTaps.current
+    val currentApostropheReturnTaps = rememberUpdatedState(apostropheReturnTaps.takeIf { key.type == KeyType.RETURN })
+    val currentRowPitchPx = rememberUpdatedState(with(density) { LocalKeyboardSizing.current.rowHeight.toPx() })
+    if (apostropheReturnTaps != null && key.type == KeyType.ACCENT_ADAPTIVE && key.output == "'") {
+        DisposableEffect(apostropheReturnTaps, touchArea) {
+            apostropheReturnTaps.register(placement, touchArea) { currentOnPress.value() }
+            onDispose { apostropheReturnTaps.unregister(placement) }
+        }
+    }
 
     fun resolveAccentIndex(pointerX: Float): Int? {
         val accents = accentChars ?: return null
@@ -182,9 +276,31 @@ fun KeyButton(
 
         val popupWidthPx = accents.size * accentCellWidthPx
         // Natural centered offset + clamping shift to match the popup's actual position
-        val popupLeftPx = (keyWidthPx - popupWidthPx) / 2f + accentShiftPx
+        val popupLeftPx = touchArea.left + (keyWidthPx - popupWidthPx) / 2f + accentShiftPx
         val index = ((pointerX - popupLeftPx) / accentCellWidthPx).toInt()
         return index.takeIf { it in accents.indices }
+    }
+    // The letter gesture outlives a change of case (#423): it reads the accents and their
+    // geometry as they are now, not as they were when it started.
+    val currentAccentChars = rememberUpdatedState(accentChars)
+    val currentResolveAccentIndex = rememberUpdatedState(::resolveAccentIndex)
+
+    // A letter touch that may become a swipe gets its touch's real samples only (#479): batched
+    // touch events are resampled at each frame, and a sample extrapolated up to 8 ms past the
+    // finger lands in the swipe's path (a fast m to e read "mardi" for "merci"). Unbuffered
+    // dispatch delivers each event as it comes, unbatched and so never resampled, as iOS reads only
+    // `coalescedTouches`. It lasts this one touch. The filter only reads the touch-down and never
+    // takes the touch: the key's own gesture below gets every event as before. Not composed while
+    // swipe typing is off.
+    val realSamples = if (swipeTyping != null) {
+        Modifier.pointerInteropFilter { event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && swipeTyping.maySwipe(currentOutput.value)) {
+                view.requestUnbufferedDispatch(event)
+            }
+            false
+        }
+    } else {
+        Modifier
     }
 
     // Choose the right gesture modifier based on key type.
@@ -222,15 +338,40 @@ fun KeyButton(
                         }
                     }
 
+                    // One word per letter-key width: the delete key is wider than a letter.
+                    val wordStepPx = size.width / key.widthMultiplier
+                    var swiping = false
+                    var slidOff = false
+
                     // Disposal cancels this coroutine mid-wait, so the finally block
                     // also covers the key leaving composition.
                     var stopReason = "disposed"
                     try {
-                        stopReason = awaitDeleteGestureEnd(down.id)
+                        stopReason = followDeleteGesture(
+                            pointerId = down.id,
+                            onSlidOff = {
+                                slidOff = true
+                                repeatJob.cancel()
+                            },
+                        ) { x ->
+                            val change = currentOnDeleteSwipeMove.value(
+                                DeleteSwipeMove(down.position.x, x, wordStepPx, repeatRan = repeating),
+                            ) ?: return@followDeleteGesture
+                            if (!swiping) {
+                                // The slide owns delete from here: the repeat stops before a
+                                // tick can compete with it.
+                                swiping = true
+                                repeatJob.cancel()
+                            }
+                            repeat(change.steps) { HapticHelper.performKeyHaptic(view) }
+                        }
                     } finally {
                         repeatJob.cancel()
                         isPressed = false
-                        if (repeating) Timber.d("Backspace repeat stopped: %s", stopReason)
+                        if (repeating && !swiping) {
+                            Timber.d("Backspace repeat stopped: %s", if (slidOff) "slid off" else stopReason)
+                        }
+                        currentOnDeleteSwipeEnd.value()
                     }
                 }
             }
@@ -305,21 +446,32 @@ fun KeyButton(
             }
         }
     } else {
-        Modifier.pointerInput(key.type, accentChars) {
+        // Keyed on the type only: autocapitalization flipping the case under a held letter
+        // changes accentChars (é becomes É), and restarting here dropped the letter (#423).
+        Modifier.pointerInput(key.type) {
             coroutineScope {
                 while (isActive) {
                     awaitPointerEventScope {
                         // Wait for finger down
                         val down = awaitPointerEvent()
                         if (down.type != PointerEventType.Press) return@awaitPointerEventScope
+                        // Another finger landing reaches this key as a Press too, while its own
+                        // finger is still down from a gesture that already typed (#443).
+                        val iosTypingFixes = currentIosTypingFixes.value
+                        val landing = down.changes.firstOrNull { it.changedToDown() }
+                        if (iosTypingFixes && landing == null) return@awaitPointerEventScope
 
                         val supportsAccentPopup =
                             (key.type == KeyType.CHARACTER || key.type == KeyType.ACCENT_ADAPTIVE) &&
-                                !accentChars.isNullOrEmpty()
-                        val downPosition = down.changes.firstOrNull()?.position ?: Offset.Zero
+                                !currentAccentChars.value.isNullOrEmpty()
+                        // The key as drawn at touch-down is what a tap types, as iOS's activeKey:
+                        // a case flip during the press does not change the letter.
+                        val onPressAtDown = currentOnPress.value
+                        val downPosition = (if (iosTypingFixes) landing else down.changes.firstOrNull())?.position ?: Offset.Zero
                         var accentTrackingActive = false
                         var released = false
 
+                        previewLabel = currentDisplayLabel.value
                         isPressed = true
                         showAccentPopup = false
                         highlightedAccentIndex = null
@@ -332,41 +484,93 @@ fun KeyButton(
                                 showAccentPopup = true
                             }
                         }
+                        // Positions are in the touch area's frame, placement in the drawn key's (#413).
+                        val areaOffset = Offset(touchArea.left.toFloat(), touchArea.top.toFloat())
+                        val swipe = currentSwipeTyping.value
+                        val stroke = swipe?.let {
+                            val downChange = if (iosTypingFixes) landing else down.changes.firstOrNull()
+                            it.begin(
+                                currentOutput.value,
+                                placement.inWindow(downPosition - areaOffset),
+                                downChange?.uptimeMillis ?: 0L,
+                                currentSwipeTrail.value,
+                                shifted = currentShift.value.first,
+                                capsLock = currentShift.value.second,
+                            )
+                        }
+                        var swiping = false
 
-                        while (!released) {
-                            val event = awaitPointerEvent()
-                            val pointer = event.changes.firstOrNull()
-                            val position = pointer?.position
+                        // A change of key.type restarts this handler mid-gesture: the finally block
+                        // ends the press then too (#415).
+                        var selectedAccent: String? = null
+                        try {
+                            while (!released) {
+                                val event = awaitPointerEvent()
+                                val pointer = event.changes.firstOrNull()
+                                val position = pointer?.position
 
-                            if (showAccentPopup && position != null) {
-                                if (!accentTrackingActive) {
-                                    val distance = (position - downPosition).getDistance()
-                                    accentTrackingActive = distance >= selectionSlopPx
+                                if (showAccentPopup && position != null) {
+                                    if (!accentTrackingActive) {
+                                        val distance = (position - downPosition).getDistance()
+                                        accentTrackingActive = distance >= selectionSlopPx
+                                    }
+                                    // Still on its own key, level with it or lower, the finger has
+                                    // picked no accent: the held letter is typed, as iOS (#443).
+                                    val onOwnKey = iosTypingFixes && position.y >= 0f &&
+                                        position.x >= 0f && position.x < size.width
+                                    highlightedAccentIndex = if (accentTrackingActive && !onOwnKey) {
+                                        currentResolveAccentIndex.value(position.x)
+                                    } else {
+                                        null
+                                    }
                                 }
-                                highlightedAccentIndex = if (accentTrackingActive) {
-                                    resolveAccentIndex(position.x)
-                                } else {
-                                    null
+
+                                if (stroke != null && pointer != null && !showAccentPopup) {
+                                    for (sample in pointer.historical) {
+                                        placement.inWindow(sample.position - areaOffset)?.let { stroke.add(it, sample.uptimeMillis) }
+                                    }
+                                    placement.inWindow(pointer.position - areaOffset)?.let { stroke.add(it, pointer.uptimeMillis) }
+                                    if (!swiping && stroke.isSwipe) {
+                                        // The touch is a swipe from here: the key types nothing and opens no accents.
+                                        swiping = true
+                                        longPressJob.cancel()
+                                        isPressed = false
+                                    }
+                                }
+
+                                if (event.type == PointerEventType.Release || pointer?.pressed == false) {
+                                    released = true
                                 }
                             }
 
-                            if (event.type == PointerEventType.Release || pointer?.pressed == false) {
-                                released = true
-                            }
+                            selectedAccent = highlightedAccentIndex
+                                ?.let { index -> currentAccentChars.value?.getOrNull(index) }
+                        } finally {
+                            isPressed = false
+                            showAccentPopup = false
+                            highlightedAccentIndex = null
+                            longPressJob.cancel()
+                            if (!released) stroke?.cancel()
                         }
 
-                        val selectedAccent = highlightedAccentIndex
-                            ?.let { index -> accentChars?.getOrNull(index) }
-
-                        isPressed = false
-                        showAccentPopup = false
-                        highlightedAccentIndex = null
-                        longPressJob.cancel()
-
+                        val swipeEnd = if (swiping && swipe != null && stroke != null) swipe.end(stroke) else null
                         if (selectedAccent != null) {
                             currentOnAccentSelected.value?.invoke(selectedAccent)
-                        } else {
-                            currentOnPress.value()
+                        } else if (swipeEnd is SwipeTyping.End.Word) {
+                            // One key tick for the word the lift types, as iOS: the touch-down gave
+                            // the first, a slid tap and a swipe that read nothing get no second.
+                            HapticHelper.performKeyHaptic(view)
+                            currentOnSwipedWord.value(swipeEnd.readings)
+                        } else if (swipeEnd == null || swipeEnd == SwipeTyping.End.Tap) {
+                            // downPosition is in the touch area's frame, placement in the drawn key's (#413).
+                            currentKeyTouches.value?.touched(
+                                currentOutput.value,
+                                placement,
+                                downPosition - Offset(touchArea.left.toFloat(), touchArea.top.toFloat()),
+                            )
+                            val apostrophe = currentApostropheReturnTaps.value
+                                ?.redirect(placement, touchArea, downPosition, currentRowPitchPx.value)
+                            (apostrophe ?: onPressAtDown)()
                         }
                     }
                 }
@@ -397,26 +601,27 @@ fun KeyButton(
     Box(
         modifier = modifier
             .height(LocalKeyboardSizing.current.rowHeight)
-            .padding(vertical = 2.dp)
+            .padding(vertical = KEY_VERTICAL_PADDING)
+            .touchArea(touchArea, realSamples.then(gestureModifier))
             .onSizeChanged { keyWidthPx = it.width }
             .onGloballyPositioned { coordinates ->
                 keyPositionXPx = coordinates.positionInWindow().x
+                placement.coordinates = coordinates
             }
             .shadow(elevation = 1.dp, shape = shape)
             .clip(shape)
             .background(backgroundColor)
             .then(capsLockUnderline)
-            .semantics { keyPressed = isPressed }
-            .then(gestureModifier),
+            .semantics { keyPressed = isPressed },
         contentAlignment = Alignment.Center,
     ) {
         if (key.type == KeyType.RETURN) {
-            // A fixed ↵ icon in every language, as iOS draws the SF Symbol "return" on iPhone
-            // (#280); the profile's word stays the spoken label.
+            // A glyph for the field's action in every language, as iOS draws an SF Symbol on
+            // iPhone (#280, iOS #1023): white on the blue key; the word stays the spoken label.
             Icon(
-                painter = painterResource(R.drawable.ic_keyboard_return),
+                painter = painterResource(returnKeyIcon(returnKeyRole)),
                 contentDescription = key.label,
-                tint = LocalDictusColors.current.keyText,
+                tint = if (returnKeyRole.isAction) Color.White else LocalDictusColors.current.keyText,
                 modifier = Modifier.size(22.dp).alpha(labelAlpha),
             )
         } else {
@@ -445,7 +650,7 @@ fun KeyButton(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = displayLabel,
+                        text = previewLabel,
                         color = LocalDictusColors.current.keyText,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Medium,
@@ -463,6 +668,7 @@ fun KeyButton(
             ) {
                 AccentPopup(
                     accents = accentChars,
+                    cellWidth = with(density) { accentCellWidthPx.toDp() },
                     highlightedIndex = highlightedAccentIndex,
                     onAccentSelected = { accent ->
                         showAccentPopup = false
@@ -474,4 +680,14 @@ fun KeyButton(
             }
         }
     }
+}
+
+/** The glyph for each return key role, iOS `ReturnKeyStyle.symbol` in Material icons. */
+internal fun returnKeyIcon(role: ReturnKeyRole): Int = when (role) {
+    ReturnKeyRole.NEWLINE -> R.drawable.ic_keyboard_return
+    ReturnKeyRole.SEND -> R.drawable.ic_return_send
+    ReturnKeyRole.GO -> R.drawable.ic_return_go
+    ReturnKeyRole.SEARCH -> R.drawable.ic_search
+    ReturnKeyRole.DONE -> R.drawable.ic_check
+    ReturnKeyRole.NEXT -> R.drawable.ic_return_next
 }

@@ -67,8 +67,10 @@ import dev.pivisolutions.dictus.ime.input.NextWordPredictionToken
 import kotlin.math.PI
 
 /**
- * The keyboard's single top bar (#139): optional ☰, the centre slot, optional cursor arrows
- * and the mic pill. Notices, undo and suggestions take ☰'s place in [ToolbarCentreSlot]'s priority.
+ * The keyboard's single top bar (#139), iOS `ToolbarView.dictationBar`: optional ☰, one centre
+ * slot, optional cursor arrows and the mic pill. The centre slot holds the dictation notice, the
+ * undo pill, the suggestions or a Paste pill, by [ToolbarCentreSlot]'s priority; all but Paste
+ * take ☰'s place.
  *
  * ☰ keeps the Android actions of the language control it replaces until #209 and #191 land: a
  * tap cycles Dictus's correction language, a hold opens Dictus Settings. The active language
@@ -92,6 +94,8 @@ fun KeyboardToolbar(
     currentWord: String = "",
     suggestions: List<String> = emptyList(),
     suggestionMode: SuggestionPresentationMode = SuggestionPresentationMode.COMPLETION,
+    keepsTypedWord: Boolean = false,
+    correctsTypedWord: Boolean = false,
     isCompletionPending: Boolean = false,
     onSuggestionSelected: (String, NextWordPredictionToken?) -> Unit = { _, _ -> },
     onCurrentWordSelected: () -> Unit = {},
@@ -103,6 +107,10 @@ fun KeyboardToolbar(
     isAppDictationInProgress: Boolean = false,
     autocorrectUndo: AutocorrectUndoOffer? = null,
     onUndoAutocorrect: () -> Unit = {},
+    offersPaste: Boolean = false,
+    onPaste: () -> Unit = {},
+    offersPasteTranscription: Boolean = false,
+    onPasteTranscription: () -> Unit = {},
     onMoveCursor: ((Int) -> Unit)? = null,
     showKeyboardLanguageButton: Boolean = true,
 ) {
@@ -150,6 +158,8 @@ fun KeyboardToolbar(
             autocorrectUndo,
             pendingWord = ToolbarCentreSlot.pendingWord(isCompletionPending, suggestionMode, currentWord),
         ),
+        offersPaste = offersPaste,
+        offersPasteTranscription = offersPasteTranscription,
     )
     val centerCursorArrows = onMoveCursor != null && centreSlot == ToolbarCentreSlot.Empty
 
@@ -236,6 +246,18 @@ fun KeyboardToolbar(
                     }
                 }
                 ToolbarCentreSlot.AppDictationInProgress -> DictationNoticeText(R.string.ime_app_dictation_in_progress)
+                ToolbarCentreSlot.PasteTranscription -> {
+                    // iOS `ToolbarView.pasteTranscriptionPill` (develop 4a34f34, l. 326-329 and 933-957):
+                    // centred in the slot, the undo's tokens, SF doc.on.clipboard. It never shows the text.
+                    Spacer(modifier = Modifier.weight(1f))
+                    ToolbarAccentPill(
+                        text = stringResource(R.string.ime_paste_transcription),
+                        description = stringResource(R.string.ime_paste_transcription_description),
+                        iconRes = R.drawable.ic_paste,
+                        onClick = onPasteTranscription,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                }
                 ToolbarCentreSlot.DictationUndo -> {
                     // iOS `ToolbarView.dictationUndoButton`, with SF arrow.uturn.backward at 13 pt semibold.
                     ToolbarAccentPill(
@@ -244,11 +266,14 @@ fun KeyboardToolbar(
                         iconRes = R.drawable.ic_undo,
                         onClick = onUndoDictation,
                     )
+                    Spacer(modifier = Modifier.weight(1f))
                 }
                 ToolbarCentreSlot.Suggestions -> SuggestionBar(
                     currentWord = currentWord,
                     suggestions = suggestions,
                     mode = suggestionMode,
+                    keepsTypedWord = keepsTypedWord,
+                    correctsTypedWord = correctsTypedWord,
                     onSuggestionSelected = onSuggestionSelected,
                     predictionToken = predictionToken,
                     onCurrentWordSelected = onCurrentWordSelected,
@@ -256,7 +281,18 @@ fun KeyboardToolbar(
                     onUndoAutocorrect = onUndoAutocorrect,
                     modifier = Modifier.weight(1f),
                 )
-                ToolbarCentreSlot.Empty -> Unit
+                ToolbarCentreSlot.Paste -> {
+                    // iOS `ToolbarView.pasteButton` (#634) is the system UIPasteControl, icon and title;
+                    // Android has no such control, so it is the bar's own pill, as the undo.
+                    ToolbarAccentPill(
+                        text = stringResource(R.string.ime_paste),
+                        description = stringResource(R.string.ime_paste_description),
+                        iconRes = R.drawable.ic_paste,
+                        onClick = onPaste,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                ToolbarCentreSlot.Empty -> Spacer(modifier = Modifier.weight(1f))
             }
         }
 

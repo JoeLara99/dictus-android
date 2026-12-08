@@ -79,6 +79,17 @@
     <string name="settings_keyboard_sounds">Sons du clavier</string>
     <string name="settings_suggestions">Suggestions</string>
     <string name="settings_autocorrect">Correction automatique</string>
+    <string name="settings_toolbar_paste">Bouton Coller dans la barre</string>
+    <string name="settings_keep_autocorrect_mid_field">Garder la correction si l\'app la coupe</string>
+    <string name="settings_text_replacements">Raccourcis du dictionnaire personnel</string>
+    <!-- Swipe typing (#432), iOS Localizable.xcstrings at 36049b92 -->
+    <string name="settings_swipe_typing">Saisie par glissement</string>
+    <string name="settings_swipe_trail">Afficher la trace</string>
+    <string name="settings_swipe_typing_footer">Faites glisser votre doigt de lettre en lettre pour taper un mot, puis levez-le. La trace dessine le chemin sous votre doigt.</string>
+    <string name="settings_section_corrections">Corrections</string>
+    <string name="settings_bilingual_autocorrect">Correction bilingue</string>
+    <string name="settings_bilingual_autocorrect_footer">Corrige et suggère dans la langue du clavier et dans une deuxième en même temps, sans changer de clavier. Français et anglais uniquement pour l’instant.</string>
+    <string name="settings_bilingual_autocorrect_unavailable">Indisponible pour la langue de ce clavier : passez le clavier en français ou en anglais pour l’utiliser.</string>
     <string name="settings_sounds">Sons</string>
     <string name="settings_reset_learned_words">R\u00e9initialiser les mots appris</string>
     <string name="settings_reset_learned_words_title">R\u00e9initialiser les mots appris\u00a0?</string>
@@ -90,6 +101,11 @@
     <string name="settings_theme">Th\u00e8me</string>
     <string name="settings_version">Version</string>
     <string name="settings_debug_logs">Debug Logs</string>
+    <!-- Section Développeur, versions Debug seulement (#3, iOS #460) -->
+    <string name="settings_section_developer">Développeur</string>
+    <string name="settings_debug_force_pro">Forcer Dictus Pro</string>
+    <string name="settings_debug_force_pro_off">Accorde Pro sans achat, pour tester sur l\'appareil les fonctions Pro encore cachées. Désactivé par défaut.</string>
+    <string name="settings_debug_force_pro_on">Toutes les fonctions Pro se comportent comme achetées. Rien n\'est en vente. Versions Debug seulement.</string>
     <string name="settings_export_logs">Exporter les logs de d\u00e9bogage</string>
     <string name="settings_licences">Licences</string>
     <string name="settings_github">GitHub</string>
@@ -132,7 +148,36 @@
     <string name="sound_settings_start_sound">D\u00e9but</string>
     <string name="sound_settings_stop_sound">Fin</string>
     <string name="sound_settings_cancel_sound">Annuler</string>
+    <string name="settings_close_cd">Retour</string>
     <string name="sound_settings_back_cd">Retour</string>
+
+    <!-- Shared voice notes (#204), iOS DictusShare and VoiceNoteCardView -->
+    <string name="voice_notes_title">Messages vocaux</string>
+    <string name="voice_notes_back_cd">Retour</string>
+    <string name="voice_notes_share_label">Transcrire avec Dictus</string>
+    <string name="voice_notes_how_to">Partagez un message vocal ou un fichier audio vers Dictus depuis WhatsApp, Telegram, Signal ou Fichiers : son texte apparaît ici.</string>
+    <string name="voice_notes_off_footer">Les messages vocaux sont désactivés : un message vocal partagé vers Dictus n’est pas transcrit. Vos réglages sont conservés.</string>
+    <string name="voice_notes_empty">Aucun message vocal pour l’instant.</string>
+    <string name="voice_notes_waiting">En attente</string>
+    <string name="voice_notes_transcribing">Transcription…</string>
+    <string name="voice_notes_paused">La transcription des messages vocaux fait partie de Dictus Pro. Les messages en attente reprennent quand Pro est actif, et vous pouvez les supprimer à tout moment.</string>
+    <string name="voice_notes_transcript">Transcription</string>
+    <string name="voice_notes_copy">Copier</string>
+    <string name="voice_notes_copied">Copié !</string>
+    <string name="voice_notes_delete">Supprimer</string>
+    <string name="voice_notes_retry">Réessayer</string>
+    <string name="voice_notes_not_transcribed">Non transcrit</string>
+    <string name="voice_notes_failure_unreadable">Ce fichier audio n’a pas pu être lu.</string>
+    <string name="voice_notes_failure_too_long">Ce message vocal dépasse 10 minutes, la durée maximale que Dictus transcrit.</string>
+    <string name="voice_notes_failure_no_speech">Aucun mot n’a été détecté dans ce message vocal.</string>
+    <string name="voice_notes_failure_transcription">La transcription a échoué. Vérifiez qu’un modèle est installé, puis réessayez.</string>
+    <string name="voice_notes_share_refused_title">Dictus ne peut pas transcrire ce fichier</string>
+    <string name="voice_notes_share_ok">OK</string>
+    <string name="voice_notes_share_not_audio">Ce fichier n’est pas un format audio que Dictus sait lire.</string>
+    <string name="voice_notes_share_could_not_receive">Dictus n’a pas pu recevoir ce fichier.</string>
+    <string name="voice_notes_share_needs_pro">La transcription des messages vocaux fait partie de Dictus Pro. Ouvrez Dictus pour en savoir plus.</string>
+    <string name="voice_notes_share_unavailable">La transcription des messages vocaux n’est pas disponible dans cette version de Dictus.</string>
+    <string name="voice_notes_share_switched_off">Les messages vocaux sont désactivés. Réactivez-les dans Dictus, rubrique Dictus Pro.</string>
 
     <!-- DebugLogsScreen -->
     <string name="debug_logs_title">Debug Logs</string>
@@ -167,6 +212,11 @@
     <!-- LicencesScreen -->
     <string name="licences_title">Licences</string>
     <string name="licences_back_cd">Retour</string>
+    <!-- What's new after an update (#442) -->
+    <string name="settings_whats_new">Nouveautés</string>
+    <string name="whats_new_continue">Continuer</string>
+    <string name="whats_new_back_cd">Retour</string>
+    <string name="licences_frequencywords_notice">CC BY-SA 4.0\n\nLes mots familiers du clavier français (kiffer, chelou, relou, wesh…) viennent de la liste française 2018 de FrequencyWords (OpenSubtitles 2018, révision 525f9b56). Dictus n’a gardé que ces mots, sans les fréquences, en minuscules. Cette liste adaptée est partagée sous la même licence.\n\nhttps://creativecommons.org/licenses/by-sa/4.0/</string>
 
     <!-- ImeStatusCard -->
     <string name="ime_status_active">Clavier Dictus actif</string>
@@ -193,7 +243,6 @@
     <!-- FakeSettingsCard (onboarding step 3 — mimics Android system UI) -->
     <string name="fake_settings_manage_keyboards">G\u00e9rer les claviers</string>
     <string name="fake_settings_gboard_subtitle">Saisie multilingue</string>
-    <string name="fake_settings_dictus_subtitle">AZERTY (Fran\u00e7ais)</string>
 
     <!-- ModelCard — Parakeet provider -->
     <!-- Model languages (issue #133) -->
@@ -218,6 +267,60 @@
     <string name="ram_warning_dialog_message">Ce mod\u00e8le n\u00e9cessite 8\u00a0Go de RAM ou plus. Votre appareil n\u2019a pas assez de m\u00e9moire.</string>
     <string name="dialog_continue">Continuer</string>
     <string name="dialog_cancel">Annuler</string>
+
+    <!-- Custom vocabulary (#203, #208), iOS VocabularyListView -->
+    <string name="vocabulary_title">Vocabulaire</string>
+    <string name="vocabulary_back_cd">Retour</string>
+    <string name="vocabulary_off_footer">Le vocabulaire est désactivé. Vos termes sont conservés et ne remplacent plus rien jusqu’à ce que vous le réactiviez.</string>
+    <string name="vocabulary_section_terms">Vos termes</string>
+    <string name="vocabulary_empty">Aucun terme pour l’instant. Ajoutez les mots que Dictus écrit mal.</string>
+    <string name="vocabulary_terms_footer">Quand Dictus écrit l’une de ces variantes, elle est remplacée par votre orthographe.</string>
+    <string name="vocabulary_write_failed">Enregistrement impossible. Votre appareil manque peut-être d’espace.</string>
+    <string name="vocabulary_add">Ajouter un terme</string>
+    <string name="vocabulary_limit_reached">Vous avez atteint la limite de %1$d termes. Supprimez-en un pour en ajouter un autre.</string>
+    <string name="vocabulary_reset">Réinitialiser le vocabulaire</string>
+    <string name="vocabulary_reset_title">Réinitialiser le vocabulaire ?</string>
+    <string name="vocabulary_reset_message">Tous les termes et toutes les variantes seront supprimés. Vos transcriptions ne seront plus corrigées.</string>
+    <string name="vocabulary_replaces">Remplace : %1$s</string>
+    <string name="vocabulary_waiting">En attente d’erreurs à corriger</string>
+    <string name="vocabulary_delete">Supprimer</string>
+    <string name="vocabulary_editor_new">Nouveau terme</string>
+    <string name="vocabulary_editor_edit">Modifier</string>
+    <string name="vocabulary_editor_save">Enregistrer</string>
+    <string name="vocabulary_editor_term_header">L’orthographe correcte</string>
+    <string name="vocabulary_editor_term_placeholder">Quel terme ?</string>
+    <string name="vocabulary_editor_term_footer">L’orthographe que Dictus doit écrire.</string>
+    <string name="vocabulary_editor_merge">Déjà dans votre vocabulaire. Cette variante y sera ajoutée.</string>
+    <string name="vocabulary_editor_merge_switched_off">Déjà dans votre vocabulaire, désactivé. La variante est ajoutée, mais ne s’applique qu’une fois le terme réactivé.</string>
+    <string name="history_add_to_vocabulary">Ajouter au vocabulaire</string>
+    <string name="vocabulary_editor_duplicate">Ce terme est déjà dans votre vocabulaire.</string>
+    <string name="vocabulary_editor_variants_header">Ce que Dictus écrit à la place</string>
+    <string name="vocabulary_editor_variants_placeholder">Comment Dictus l’écrit-il à la place ?</string>
+    <string name="vocabulary_editor_variants_optional">Facultatif. Sans erreur à corriger, ce terme ne change rien pour l’instant. Ajoutez-en une dès que vous la repérez.</string>
+    <string name="vocabulary_editor_variants_footer">Séparées par des virgules. Dictus remplace chacune par votre orthographe.</string>
+    <string name="vocabulary_editor_merge_off">Déjà dans votre vocabulaire, désactivé. La variante est ajoutée, mais ne s’applique qu’une fois le terme réactivé.</string>
+    <string name="vocabulary_analyze">Analyser mes transcriptions</string>
+    <string name="vocabulary_analyze_footer">Des mots de votre historique que Dictus écrit peut-être mal.</string>
+    <string name="vocabulary_suggestions_title">Suggestions depuis l’historique</string>
+    <string name="vocabulary_suggestions_empty">Aucune suggestion pour l’instant. Une suggestion apparaît ici quand Dictus écrit autrement un mot que vous avez tapé au clavier, ou quand un mot inconnu revient dans au moins deux dictées.</string>
+    <string name="vocabulary_suggestions_learned_header">Des mots que vous tapez et que Dictus écrit autrement</string>
+    <string name="vocabulary_suggestions_learned_footer">Ajouter ouvre un nouveau terme avec votre orthographe et ce que Dictus a écrit à la place, déjà remplis. Ignorer masque la suggestion définitivement.</string>
+    <string name="vocabulary_suggestions_unknown_header">Absents du dictionnaire, vus dans plusieurs dictées</string>
+    <string name="vocabulary_suggestions_unknown_footer">Ajouter ouvre un nouveau terme avec ce mot comme ce que Dictus écrit à la place : vous tapez la bonne orthographe. Ignorer masque le mot définitivement.</string>
+    <string name="vocabulary_suggestions_written_as">Écrit : %1$s</string>
+    <string name="vocabulary_suggestions_also_written">Aussi écrit : %1$s</string>
+    <string name="vocabulary_suggestions_add">Ajouter</string>
+    <string name="vocabulary_suggestions_ignore">Ignorer</string>
+    <plurals name="vocabulary_suggestions_dictations">
+        <item quantity="one">Dans %1$d dictée</item>
+        <item quantity="many">Dans %1$d dictées</item>
+        <item quantity="other">Dans %1$d dictées</item>
+    </plurals>
+    <plurals name="vocabulary_reset_confirm">
+        <item quantity="one">Oublier %1$d terme</item>
+        <item quantity="other">Oublier %1$d termes</item>
+    </plurals>
+
     <string name="dialog_ok">OK</string>
 
     <!-- ModelCard -->
@@ -287,6 +390,7 @@
     <string name="history_clear_title">Effacer l\u2019historique\u00a0?</string>
     <string name="history_clear_body">Toutes les transcriptions enregistr\u00e9es sur cet appareil seront supprim\u00e9es. Cette action est irr\u00e9versible.</string>
     <string name="history_clear_confirm">Tout supprimer</string>
+    <string name="history_switch_off_footer">L’historique est désactivé : les nouvelles dictées ne sont plus enregistrées. Celles déjà enregistrées sont conservées.</string>
 
     <!-- RecordingScreen -->
     <string name="recording_result_title">R\u00e9sultat</string>
@@ -345,4 +449,71 @@
     <string name="model_preparation_download_continues">Le t\u00e9l\u00e9chargement continue si vous quittez l\u2019app.</string>
     <string name="model_preparation_close">Fermer</string>
 
+    <!-- Envoyer un retour (#373), textes du formulaire iOS (#565, #981) -->
+    <string name="feedback_title">Envoyer un retour</string>
+    <string name="feedback_back_cd">Retour</string>
+    <string name="feedback_from">Expéditeur</string>
+    <string name="feedback_name">Votre nom</string>
+    <string name="feedback_email">E-mail (facultatif)</string>
+    <string name="feedback_from_footer">Le nom est obligatoire, un pseudonyme suffit. Indiquez un e-mail seulement si vous voulez une réponse.</string>
+    <string name="feedback_email_invalid">Cette adresse e-mail semble incomplète.</string>
+    <string name="feedback_name_too_long">Le nom est limité à 100 caractères.</string>
+    <string name="feedback_type">Type</string>
+    <string name="feedback_type_bug">Bug</string>
+    <string name="feedback_type_idea">Idée</string>
+    <string name="feedback_type_other">Autre</string>
+    <string name="feedback_prompt_bug">Que s’est-il passé, et qu’attendiez-vous ?</string>
+    <string name="feedback_prompt_idea">Votre idée</string>
+    <string name="feedback_prompt_other">Votre message</string>
+    <string name="feedback_message_overflow">Caractères au-delà de la limite de 4 000 : %1$d</string>
+    <string name="feedback_attach_log">Joindre le journal technique</string>
+    <string name="feedback_see_log">Voir ce qui sera envoyé</string>
+    <string name="feedback_log_title">Ce qui sera envoyé</string>
+    <string name="feedback_log_reading">Lecture du journal technique…</string>
+    <string name="feedback_log_empty">Le journal technique est vide.</string>
+    <string name="feedback_log_covers">Si vous joignez le journal technique, il couvre l’activité récente de Dictus.</string>
+    <string name="feedback_log_no_text">Il ne contient ni vos transcriptions, ni ce que vous tapez.</string>
+    <string name="feedback_log_contents">Il contient la version d’Android et de Dictus, le modèle de votre appareil, et l’identifiant des apps dans lesquelles vous avez utilisé le clavier. Vous pouvez le lire avant de l’envoyer.</string>
+    <string name="feedback_also_sent">Également envoyé</string>
+    <string name="feedback_device">Appareil</string>
+    <string name="feedback_locale">Langue et région</string>
+    <string name="feedback_revision">Révision du code</string>
+    <string name="feedback_send">Envoyer</string>
+    <string name="feedback_retry">Réessayer</string>
+    <string name="feedback_share">Partager à la place</string>
+    <string name="feedback_ask_log_title">Joindre le journal technique ?</string>
+    <string name="feedback_ask_log_attach">Joindre</string>
+    <string name="feedback_ask_log_send_without">Envoyer sans</string>
+    <string name="feedback_failed_unreachable">Dictus n’a pas pu joindre le serveur. Votre message est conservé.</string>
+    <string name="feedback_failed_rate_limited_minutes">Trop de retours envoyés depuis ce réseau. Réessayez dans %1$d minutes.</string>
+    <string name="feedback_failed_rate_limited">Trop de retours envoyés depuis ce réseau. Réessayez dans une minute.</string>
+    <string name="feedback_failed_delivery">Le serveur n’a pas pu transmettre votre retour. Votre message est conservé.</string>
+    <string name="feedback_failed_unavailable">L’envoi de retours est indisponible pour le moment. Votre message est conservé.</string>
+    <string name="feedback_failed_rejected">Le serveur a refusé ce retour. Partagez-le à la place.</string>
+    <string name="feedback_sent">Envoyé. Merci.</string>
+    <string name="feedback_done">OK</string>
+
+
+    <!-- Hub Dictus Pro et carte de l'Accueil (#207), iOS ProHubSections / ProBannerView -->
+    <string name="pro_hub_tagline">Votre voix, sans limites</string>
+    <string name="pro_hub_close_cd">Fermer</string>
+    <string name="pro_feature_on">Activé</string>
+    <string name="pro_feature_off">Désactivé</string>
+    <string name="pro_feature_smart_mode">Mode intelligent</string>
+    <string name="pro_feature_smart_mode_description">Reformulez vos textes avec une IA embarquée</string>
+    <string name="pro_feature_history">Recherche dans l’historique</string>
+    <string name="pro_feature_history_description">Retrouvez n’importe quelle dictée en quelques secondes</string>
+    <string name="pro_feature_vocabulary">Vocabulaire</string>
+    <string name="pro_feature_vocabulary_description">Apprenez à Dictus vos termes techniques</string>
+    <string name="pro_feature_voice_notes">Messages vocaux</string>
+    <string name="pro_feature_voice_notes_description">Transcrivez les messages vocaux que vous recevez</string>
+    <string name="pro_hub_terms">Conditions d’utilisation</string>
+    <string name="pro_hub_privacy">Confidentialité</string>
+    <string name="pro_settings_active_cd">Pro actif</string>
+    <plurals name="pro_home_card_active_features">
+        <item quantity="one">%d fonctionnalité active</item>
+        <item quantity="many">%d fonctionnalités actives</item>
+        <item quantity="other">%d fonctionnalités actives</item>
+    </plurals>
+    <string name="pro_home_card_all_off">Toutes les fonctionnalités Pro sont désactivées</string>
 </resources>

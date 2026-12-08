@@ -5,23 +5,44 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -32,7 +53,13 @@ import dev.pivisolutions.dictus.core.preferences.PreferenceKeys
 import dev.pivisolutions.dictus.core.service.DictationController
 import androidx.compose.material3.MaterialTheme
 import dev.pivisolutions.dictus.home.HomeScreen
-import dev.pivisolutions.dictus.core.premium.PremiumFlags
+import dev.pivisolutions.dictus.core.premium.HistoryAvailability
+import dev.pivisolutions.dictus.core.premium.HistoryEntryPoint
+import dev.pivisolutions.dictus.core.premium.ProFeature
+import dev.pivisolutions.dictus.core.releasenotes.WhatsNew
+import dev.pivisolutions.dictus.feedback.FeedbackLogScreen
+import dev.pivisolutions.dictus.feedback.FeedbackScreen
+import dev.pivisolutions.dictus.history.HistoryClearViewModel
 import dev.pivisolutions.dictus.history.HistoryRoute
 import dev.pivisolutions.dictus.models.ModelsScreen
 import dev.pivisolutions.dictus.onboarding.OnboardingDownloadNotice
@@ -49,14 +76,23 @@ import dev.pivisolutions.dictus.onboarding.OnboardingTestRecordingScreen
 import dev.pivisolutions.dictus.onboarding.OnboardingViewModel
 import dev.pivisolutions.dictus.onboarding.OnboardingWelcomeScreen
 import dev.pivisolutions.dictus.permission.KeyboardMicRequest
+import dev.pivisolutions.dictus.pro.ProHubRoute
+import dev.pivisolutions.dictus.pro.ProViewModel
 import dev.pivisolutions.dictus.ui.onboarding.OnboardingShell
 import dev.pivisolutions.dictus.ui.navigation.DictusBottomNavBar
+import dev.pivisolutions.dictus.ui.navigation.bottomNavBarHeight
 import dev.pivisolutions.dictus.ui.settings.DebugLogsScreen
 import dev.pivisolutions.dictus.ui.settings.LicencesScreen
 import dev.pivisolutions.dictus.ui.settings.SettingsScreen
 import dev.pivisolutions.dictus.ui.settings.SoundPickerScreen
 import dev.pivisolutions.dictus.ui.settings.SoundSettingsScreen
 import dev.pivisolutions.dictus.ui.settings.TranscriptionDebugScreen
+import dev.pivisolutions.dictus.vocabulary.VocabularyRoute
+import dev.pivisolutions.dictus.vocabulary.VocabularySuggestionsRoute
+import dev.pivisolutions.dictus.voicenotes.VoiceNotesRoute
+import dev.pivisolutions.dictus.whatsnew.ReleaseNotesScreen
+import dev.pivisolutions.dictus.whatsnew.WhatsNewSheet
+import dev.pivisolutions.dictus.whatsnew.WhatsNewViewModel
 import kotlinx.coroutines.flow.map
 
 /**
@@ -82,8 +118,11 @@ import kotlinx.coroutines.flow.map
  * @param imeSelected Whether the Dictus keyboard is selected as the default input method.
  * @param onOpenKeyboardSettings Callback to open system keyboard settings.
  * @param onOpenAppSettings Callback to open app details settings.
+ * @param openSettingsRequested Settings alone, without bottom navigation: the keyboard's ☰ long press (#86).
+ * @param onCloseSettings Leaves that Settings screen for the app the user was typing in (#416).
  * @param openModelsRequested Start on the Models tab: the keyboard's mic tap with no model (#247).
  * @param microphoneRequested Ask for the microphone on Home: the keyboard's refused-mic notice (#307).
+ * @param openVoiceNotesRequested Start on « Messages vocaux »: audio was just shared to Dictus (#204).
  */
 @Composable
 fun AppNavHost(
@@ -95,12 +134,19 @@ fun AppNavHost(
     onShowKeyboardPicker: () -> Unit,
     onOpenAppSettings: () -> Unit,
     openSettingsRequested: Boolean = false,
+    onCloseSettings: () -> Unit = {},
     openModelsRequested: Boolean = false,
     microphoneRequested: Boolean = false,
+    openVoiceNotesRequested: Boolean = false,
 ) {
     val hasCompletedOnboarding by dataStore.data
         .map { it[PreferenceKeys.HAS_COMPLETED_ONBOARDING] ?: false }
         .collectAsState(initial = null)
+
+    // What's new's launch record (#442), before the onboarding gate: the activity's view model,
+    // the one the tabs read, records a launch that has not completed onboarding as up to date, so
+    // a new install's onboarding is never followed by What's new.
+    hiltViewModel<WhatsNewViewModel>()
 
     if (openSettingsRequested) {
         // The IME entry point intentionally has no bottom navigation. This allows Settings and
@@ -114,6 +160,7 @@ fun AppNavHost(
             onOpenAppSettings = onOpenAppSettings,
             startDestination = AppDestination.Settings.route,
             showMainNavigation = false,
+            onCloseSettings = onCloseSettings,
         )
         return
     }
@@ -145,12 +192,15 @@ fun AppNavHost(
                 imeSelected = imeSelected,
                 onOpenKeyboardSettings = onOpenKeyboardSettings,
                 onOpenAppSettings = onOpenAppSettings,
-                startDestination = if (openModelsRequested) {
-                    AppDestination.Models.route
-                } else {
-                    AppDestination.Home.route
+                startDestination = when {
+                    openModelsRequested -> AppDestination.Models.route
+                    openVoiceNotesRequested -> AppDestination.VoiceNotes.route
+                    else -> AppDestination.Home.route
                 },
                 microphoneRequested = microphoneRequested,
+                // These launches ask for a screen of their own: What's new waits for the next
+                // activation, as iOS does for a URL (#442).
+                activationOpenedByIntent = openModelsRequested || microphoneRequested || openVoiceNotesRequested,
             )
         }
     }
@@ -189,6 +239,7 @@ private fun OnboardingScreen(
     val micGranted by viewModel.micPermissionGranted.collectAsState()
     val preparation by viewModel.preparation.collectAsState()
     val languageSetup by viewModel.languageSetup.collectAsState()
+    val savedKeyboard by viewModel.savedKeyboard.collectAsState()
     val downloadNotice by viewModel.downloadNotice.collectAsState()
     val notificationRequest by viewModel.notificationRequest.collectAsState()
 
@@ -237,13 +288,16 @@ private fun OnboardingScreen(
                 onNext = onNext,
                 onDecline = { viewModel.skipStep() },
             )
-            OnboardingStep.KeyboardSetup -> OnboardingKeyboardSetupScreen(
-                imeEnabled = imeEnabled,
-                imeSelected = imeSelected,
-                onOpenSettings = onOpenKeyboardSettings,
-                onOpenPicker = onShowKeyboardPicker,
-                onNext = onNext,
-            )
+            OnboardingStep.KeyboardSetup -> savedKeyboard?.let { keyboard ->
+                OnboardingKeyboardSetupScreen(
+                    keyboard = keyboard,
+                    imeEnabled = imeEnabled,
+                    imeSelected = imeSelected,
+                    onOpenSettings = onOpenKeyboardSettings,
+                    onOpenPicker = onShowKeyboardPicker,
+                    onNext = onNext,
+                )
+            }
             OnboardingStep.ModelPreparation -> OnboardingModelDownloadScreen(
                 preparation = preparation,
                 engine = dictationController?.engineState?.collectAsState()?.value,
@@ -267,10 +321,15 @@ private fun OnboardingScreen(
     }
 }
 
+// The bar's show/hide: critically damped, no bounce, settled in about 220 ms. Compose scales
+// springs by the system animator scale, so « Remove animations » makes the change instant.
+private val BarSlideSpring = spring<IntOffset>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+private val BarFadeSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+
 /**
  * Main 3-tab layout with bottom navigation.
  *
- * Uses Scaffold to place DictusBottomNavBar as the persistent bottom bar.
+ * DictusBottomNavBar is drawn over the NavHost and slides in and out with the tabs.
  * Each tab preserves its scroll state via saveState = true on navigation.
  *
  * WHY popUpTo + saveState: Without this, tapping a tab creates a new back-stack
@@ -287,11 +346,31 @@ private fun MainTabsScreen(
     onOpenAppSettings: () -> Unit,
     startDestination: String = AppDestination.Home.route,
     showMainNavigation: Boolean = true,
+    onCloseSettings: (() -> Unit)? = null,
     microphoneRequested: Boolean = false,
+    activationOpenedByIntent: Boolean = false,
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: AppDestination.Home.route
+    // Outside the NavHost, the owner is the activity rather than a back stack entry.
+    val activityViewModelOwner = checkNotNull(LocalViewModelStoreOwner.current)
+    // One Pro state for Home's card, Settings' row and the hub (#207).
+    val proViewModel: ProViewModel = hiltViewModel(activityViewModelOwner)
+    val proState by proViewModel.state.collectAsState()
+    // Settings' « Effacer l'historique » row (#202).
+    val historyClearViewModel: HistoryClearViewModel = hiltViewModel(activityViewModelOwner)
+    val historyCount by historyClearViewModel.count.collectAsState()
+    val hasSomethingToClear by historyClearViewModel.hasSomethingToDelete.collectAsState()
+    // What's new after an update, and the notes of Settings' « Nouveautés » row (#442). Both need
+    // the debug switch: off, the view model reads and writes nothing.
+    val whatsNewViewModel: WhatsNewViewModel = hiltViewModel(activityViewModelOwner)
+    val whatsNewVisible by whatsNewViewModel.visible.collectAsState()
+    val whatsNewSheet by whatsNewViewModel.sheet.collectAsState()
+    val language = LocalConfiguration.current.locales[0].language
+    val releaseNotes = remember(whatsNewVisible, language) {
+        if (whatsNewVisible) whatsNewViewModel.notes(language) else null
+    }
 
     ActiveDictationRedirect(
         dictationController = dictationController,
@@ -300,44 +379,59 @@ private fun MainTabsScreen(
         navController.navigate(AppDestination.Recording.route) { launchSingleTop = true }
     }
 
-    // Hide the bottom nav bar when on the Recording screen so it gets full-screen immersion.
-    // WHY conditional (not AnimatedVisibility): simple show/hide is sufficient here; there
-    // is no animation spec for the nav bar in the design.
+    // Only the tabs show the bottom nav bar; the Recording screen gets full-screen immersion.
     val showBottomBar = showMainNavigation &&
         currentRoute != AppDestination.Recording.route &&
         currentRoute != AppDestination.History.route &&
+        currentRoute != AppDestination.ProHub.route &&
         currentRoute != AppDestination.Licences.route &&
+        currentRoute != AppDestination.WhatsNew.route &&
         currentRoute != AppDestination.DebugLogs.route &&
+        currentRoute != AppDestination.Feedback.route &&
+        currentRoute != AppDestination.FeedbackLog.route &&
         currentRoute != AppDestination.TranscriptionDebug.route &&
         currentRoute != AppDestination.SoundSettings.route &&
+        currentRoute != AppDestination.Vocabulary.route &&
+        currentRoute != AppDestination.VocabularySuggestions.route &&
+        currentRoute != AppDestination.VoiceNotes.route &&
         !currentRoute.startsWith("sound_picker")
 
+    // What's new may take the screen over a tab only: no dictation, no pushed screen (#442).
+    val whatsNewDisplayIsFree = showMainNavigation && currentRoute in WHATS_NEW_ROUTES
+    WhatsNewActivation(
+        viewModel = whatsNewViewModel,
+        displayIsFree = whatsNewDisplayIsFree,
+        openedByIntent = activationOpenedByIntent,
+        language = language,
+    )
+
+    // The tab screens end above the bar, which is drawn over them.
+    val barHeight = bottomNavBarHeight()
+
+    // WHY the bar is not the Scaffold's bottomBar (#444): that slot sets the content's bottom
+    // padding, so the NavHost changed height in the middle of every transition that showed or
+    // hid the bar, and both screens jumped by its height. Drawn over the NavHost, the bar slides
+    // away while the NavHost keeps one size.
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (showBottomBar) {
-                DictusBottomNavBar(
-                    currentRoute = currentRoute,
-                    onNavigate = { destination ->
-                        navController.navigate(destination.route) {
-                            // The graph's start, not Home: the Models launch starts elsewhere.
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                )
-            }
-        },
     ) { innerPadding ->
+        // innerPadding holds the window insets only, which the bar's height already includes.
+        val tabBottomPadding = if (showMainNavigation) {
+            (barHeight - innerPadding.calculateBottomPadding()).coerceAtLeast(0.dp)
+        } else {
+            0.dp
+        }
         NavHost(
             navController = navController,
             startDestination = startDestination,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
+            // Chosen per pair of routes (tab, pushed screen, sheet): see ScreenMotion.
+            enterTransition = { screenEnter() },
+            exitTransition = { screenExit() },
+            popEnterTransition = { screenPopEnter() },
+            popExitTransition = { screenPopExit() },
         ) {
             composable(AppDestination.Home.route) {
                 val context = LocalContext.current
@@ -352,60 +446,137 @@ private fun MainTabsScreen(
                         Toast.makeText(context, R.string.home_mic_refused, Toast.LENGTH_LONG).show()
                     }
                 }
-                HomeScreen(
-                    dataStore = dataStore,
-                    onNewDictation = {
-                        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED
-                        if (micGranted) {
-                            navController.navigate(AppDestination.Recording.route)
-                        } else {
-                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    onOpenHistory = {
-                        navController.navigate(AppDestination.History.route) { launchSingleTop = true }
-                    },
-                    installState = modelInstaller::state,
-                )
-            }
-            // History is a Pro feature that has not shipped yet: while the flag is off the
-            // route is never registered, so no navigation can reach the screen even by
-            // mistake. The implementation stays compiled and unit-tested behind it.
-            if (PremiumFlags.HISTORY_VISIBLE) {
-                composable(
-                    route = AppDestination.History.route,
-                    enterTransition = { slideInVertically(initialOffsetY = { it }) },
-                    exitTransition = { slideOutVertically(targetOffsetY = { it }) },
-                    popEnterTransition = { slideInVertically(initialOffsetY = { -it }) },
-                    popExitTransition = { slideOutVertically(targetOffsetY = { it }) },
-                ) {
-                    HistoryRoute(onBack = { navController.popBackStack() })
+                Box(Modifier.padding(bottom = tabBottomPadding)) {
+                    HomeScreen(
+                        dataStore = dataStore,
+                        onNewDictation = {
+                            val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                                PackageManager.PERMISSION_GRANTED
+                            if (micGranted) {
+                                navController.navigate(AppDestination.Recording.route)
+                            } else {
+                                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        onOpenHistory = {
+                            navController.navigate(AppDestination.History.route) { launchSingleTop = true }
+                        },
+                        installState = modelInstaller::state,
+                        historyEnabled = proState.historyEntryPoint == HistoryEntryPoint.OPEN,
+                        proCard = proState.homeCard,
+                        onOpenProHub = { navController.navigate(AppDestination.ProHub.route) { launchSingleTop = true } },
+                    )
                 }
             }
+            // History is a Pro feature (#202). Its route is reached from Home's hint, drawn only
+            // for a user entitled to it, and from the Pro hub's card, reachable only with Pro
+            // (#207). The route is always registered: a graph rebuilt on an entitlement change
+            // would reset the back stack under the user.
+            composable(AppDestination.History.route) {
+                // Opened from the hub, the screen carries the History switch at its top (iOS
+                // `HistoryView(isPushed: true)`); from Home it does not.
+                val fromHub = navController.previousBackStackEntry?.destination?.route == AppDestination.ProHub.route
+                HistoryRoute(
+                    onBack = { navController.popBackStack() },
+                    historySwitch = if (fromHub) proState.switches[ProFeature.HISTORY] ?: true else null,
+                    onHistorySwitchChange = { proViewModel.setSwitch(ProFeature.HISTORY, it) },
+                )
+            }
+            composable(AppDestination.ProHub.route) {
+                ProHubRoute(
+                    onClose = { navController.popBackStack() },
+                    onOpenFeature = { feature ->
+                        when (feature) {
+                            ProFeature.HISTORY ->
+                                navController.navigate(AppDestination.History.route) { launchSingleTop = true }
+                            ProFeature.VOCABULARY ->
+                                navController.navigate(AppDestination.Vocabulary.route) { launchSingleTop = true }
+                            ProFeature.VOICE_NOTES ->
+                                navController.navigate(AppDestination.VoiceNotes.route) { launchSingleTop = true }
+                            // Not listed by the hub until it ships (`ProHub.listedFeatures`).
+                            ProFeature.SMART_MODE -> Unit
+                        }
+                    },
+                    viewModel = proViewModel,
+                )
+            }
             composable(AppDestination.Models.route) {
-                ModelsScreen(dictationController = dictationController)
+                Box(Modifier.padding(bottom = tabBottomPadding)) {
+                    ModelsScreen(dictationController = dictationController)
+                }
             }
             composable(AppDestination.Settings.route) {
-                SettingsScreen(
-                    onNavigateToLicences = {
-                        navController.navigate(AppDestination.Licences.route)
-                    },
-                    onNavigateToDebugLogs = {
-                        navController.navigate(AppDestination.DebugLogs.route)
-                    },
-                    onNavigateToSoundSettings = {
-                        navController.navigate(AppDestination.SoundSettings.route)
-                    },
-                    onNavigateToTranscriptionDebug = {
-                        navController.navigate(AppDestination.TranscriptionDebug.route)
-                    },
+                // The debug log has no observer: read it again each time Settings is shown, the app
+                // back in front included, as iOS refreshes `hasSomethingToClear` (#906).
+                LifecycleResumeEffect(Unit) {
+                    historyClearViewModel.refresh()
+                    onPauseOrDispose {}
+                }
+                Box(Modifier.padding(bottom = tabBottomPadding)) {
+                    SettingsScreen(
+                        onNavigateToLicences = {
+                            navController.navigate(AppDestination.Licences.route)
+                        },
+                        onNavigateToDebugLogs = {
+                            navController.navigate(AppDestination.DebugLogs.route)
+                        },
+                        onNavigateToSoundSettings = {
+                            navController.navigate(AppDestination.SoundSettings.route)
+                        },
+                        onNavigateToTranscriptionDebug = {
+                            navController.navigate(AppDestination.TranscriptionDebug.route)
+                        },
+                        onNavigateToFeedback = {
+                            navController.navigate(AppDestination.Feedback.route)
+                        },
+                        whatsNewRowVisible = releaseNotes != null,
+                        onNavigateToWhatsNew = {
+                            navController.navigate(AppDestination.WhatsNew.route) { launchSingleTop = true }
+                        },
+                        onClose = onCloseSettings,
+                        clearHistoryVisible = HistoryAvailability.clearRowIsVisible(
+                            isEntitled = proState.isAvailable(ProFeature.HISTORY),
+                            hasSavedRecords = hasSomethingToClear,
+                        ),
+                        clearHistoryEnabled = hasSomethingToClear,
+                        historyCount = historyCount,
+                        onClearHistory = historyClearViewModel::clear,
+                        proRowVisible = proState.settingsRowVisible,
+                        isPro = proState.isPro,
+                        onNavigateToProHub = {
+                            navController.navigate(AppDestination.ProHub.route) { launchSingleTop = true }
+                        },
+                    )
+                }
+            }
+            // One FeedbackViewModel for the activity: the form and its log preview share the
+            // snapshot, and what the user typed survives leaving the form (#373).
+            composable(AppDestination.Feedback.route) {
+                FeedbackScreen(
+                    viewModel = hiltViewModel(activityViewModelOwner),
+                    onBack = { navController.popBackStack() },
+                    onSeeLog = { navController.navigate(AppDestination.FeedbackLog.route) },
+                )
+            }
+            composable(AppDestination.FeedbackLog.route) {
+                FeedbackLogScreen(
+                    viewModel = hiltViewModel(activityViewModelOwner),
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(AppDestination.Licences.route) {
                 LicencesScreen(
                     onBack = { navController.popBackStack() },
                 )
+            }
+            composable(AppDestination.WhatsNew.route) {
+                val notes = releaseNotes
+                if (notes != null) {
+                    ReleaseNotesScreen(notes = notes, onBack = { navController.popBackStack() })
+                } else {
+                    // The debug switch went off under the screen: nothing left to show.
+                    LaunchedEffect(Unit) { navController.popBackStack() }
+                }
             }
             composable(AppDestination.DebugLogs.route) {
                 DebugLogsScreen(
@@ -432,6 +603,29 @@ private fun MainTabsScreen(
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable(AppDestination.Vocabulary.route) {
+                VocabularyRoute(
+                    onBack = { navController.popBackStack() },
+                    onAnalyze = {
+                        navController.navigate(AppDestination.VocabularySuggestions.route) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(AppDestination.VocabularySuggestions.route) {
+                VocabularySuggestionsRoute(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.VoiceNotes.route) {
+                // Opened from a share, the screen is the graph's start: back then leads Home.
+                VoiceNotesRoute(
+                    onBack = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(AppDestination.Home.route) {
+                                popUpTo(AppDestination.VoiceNotes.route) { inclusive = true }
+                            }
+                        }
+                    },
+                )
+            }
             composable(AppDestination.Recording.route) {
                 RecordingScreen(
                     dictationController = dictationController,
@@ -440,5 +634,79 @@ private fun MainTabsScreen(
                 )
             }
         }
+        // After the NavHost, so drawn over it, at the bottom of the full-size content.
+        AnimatedVisibility(
+            visible = showBottomBar,
+            modifier = Modifier
+                .fillMaxSize()
+                .wrapContentHeight(Alignment.Bottom),
+            enter = slideInVertically(BarSlideSpring) { it } + fadeIn(BarFadeSpring),
+            exit = slideOutVertically(BarSlideSpring) { it } + fadeOut(BarFadeSpring),
+        ) {
+            DictusBottomNavBar(
+                currentRoute = currentRoute,
+                onNavigate = { destination ->
+                    navController.navigate(destination.route) {
+                        // The graph's start, not Home: the Models launch starts elsewhere.
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+            )
+        }
+        // Over the tabs only: a dictation redirected to Recording keeps the sheet for later.
+        whatsNewSheet?.takeIf { whatsNewDisplayIsFree }?.let { notes ->
+            WhatsNewSheet(
+                notes = notes,
+                onShown = whatsNewViewModel::sheetShown,
+                onFinish = whatsNewViewModel::sheetFinished,
+            )
+        }
+    }
+}
+
+/** The routes What's new may come up over: the three tabs. */
+private val WHATS_NEW_ROUTES = setOf(
+    AppDestination.Home.route,
+    AppDestination.Models.route,
+    AppDestination.Settings.route,
+)
+
+/**
+ * Asks for What's new each time the app comes to the front (iOS `presentWhatsNewIfDue` on
+ * activation, #442), and forgets the launch's intent once the app leaves the screen.
+ *
+ * WHY ON EVERY RESUME: an existing user's first launch of an update is often a dictation from the
+ * keyboard, which What's new must not interrupt. It then waits for the next time the app comes to
+ * the front on its own.
+ */
+@Composable
+private fun WhatsNewActivation(
+    viewModel: WhatsNewViewModel,
+    displayIsFree: Boolean,
+    openedByIntent: Boolean,
+    language: String,
+) {
+    // A launch by intent defers What's new until the app has been in the background once.
+    var deferredByIntent by rememberSaveable { mutableStateOf(openedByIntent) }
+    val currentDisplayIsFree by rememberUpdatedState(displayIsFree)
+    val currentLanguage by rememberUpdatedState(language)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.presentIfDue(
+                    mayAppear = WhatsNew.mayAppear(currentDisplayIsFree, deferredByIntent),
+                    language = currentLanguage,
+                )
+                Lifecycle.Event.ON_STOP -> deferredByIntent = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 }

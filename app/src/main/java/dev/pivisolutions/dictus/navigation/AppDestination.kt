@@ -28,6 +28,9 @@ sealed class AppDestination(val route: String) {
     /** Private local transcription history; content is never carried in the route. */
     data object History : AppDestination("history")
 
+    /** Dictus Pro hub (#207), from Settings' « Dictus Pro » row or Home's Pro card. */
+    data object ProHub : AppDestination("pro_hub")
+
     /** Model management tab — download, select, and delete models. */
     data object Models : AppDestination("models")
 
@@ -40,11 +43,29 @@ sealed class AppDestination(val route: String) {
     /** Licences screen — navigated from Settings > À propos > Licences. */
     data object Licences : AppDestination("licences")
 
+    /** Every change of the running version (#442) — navigated from Settings > À propos > Nouveautés. */
+    data object WhatsNew : AppDestination("whats_new")
+
     /** Debug Logs viewer — navigated from Settings > À propos > Debug Logs. */
     data object DebugLogs : AppDestination("debug_logs")
 
+    /** Send feedback (#373) — navigated from Settings > À propos > Envoyer un retour. */
+    data object Feedback : AppDestination("feedback")
+
+    /** The debug log the feedback form attaches, read-only (#373). */
+    data object FeedbackLog : AppDestination("feedback_log")
+
     /** Hidden transcription debug log (#295) — five taps on Settings > À propos > Version. */
     data object TranscriptionDebug : AppDestination("transcription_debug")
+
+    /** Custom vocabulary (#208), from the Dictus Pro hub, as on iOS. */
+    data object Vocabulary : AppDestination("vocabulary")
+
+    /** « Suggestions depuis l’historique » (#211), from the Vocabulary screen's « Analyser mes transcriptions ». */
+    data object VocabularySuggestions : AppDestination("vocabulary_suggestions")
+
+    /** Shared voice notes (#204): from the share target, and the Dictus Pro hub as on iOS. */
+    data object VoiceNotes : AppDestination("voice_notes")
 
     /** Sound settings — volume slider, start/stop/cancel sound pickers. */
     data object SoundSettings : AppDestination("sound_settings")

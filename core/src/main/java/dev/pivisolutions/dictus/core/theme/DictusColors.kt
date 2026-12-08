@@ -20,7 +20,6 @@ object DictusColors {
     // --- Semantic state colors ---
     val Recording = Color(0xFFEF4444)
     val Destructive = Color(0xFFEF4444) // Semantic alias for Recording
-    val SmartMode = Color(0xFF8B5CF6)
     val Success = Color(0xFF22C55E)
     val SuccessDark = Color(0xFF16A34A)
     val SuccessSubtle = Color(0x3322C55E) // #22C55E at 20% opacity
@@ -51,4 +50,9 @@ object DictusColors {
     val LightBorderSubtle = Color(0xFFD1D1D6)      // iOS separator light
     val LightKeyBackground = Color(0xFFE8E8ED)     // Light key background
     val LightKeySpecialBackground = Color(0xFFD4D4DA) // Light special key background
+
+    // The return key of a field that acts (send, go, search, done): Apple's systemBlue, as the
+    // iOS key uses it rather than the Dictus accent (iOS #1023, KeyView.returnActionColor).
+    val ReturnActionBlue = Color(0xFF0A84FF) // systemBlue, dark appearance
+    val LightReturnActionBlue = Color(0xFF007AFF) // systemBlue, light appearance
 }

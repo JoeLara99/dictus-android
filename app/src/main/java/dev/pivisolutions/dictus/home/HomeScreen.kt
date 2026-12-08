@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,15 +54,17 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import dev.pivisolutions.dictus.R
 import dev.pivisolutions.dictus.core.preferences.PreferenceKeys
-import dev.pivisolutions.dictus.core.premium.PremiumFlags
+import dev.pivisolutions.dictus.core.premium.ProHomeCardContent
 import dev.pivisolutions.dictus.core.theme.DictusColors
 import dev.pivisolutions.dictus.core.theme.LocalDictusColors
 import androidx.compose.material3.MaterialTheme
 import dev.pivisolutions.dictus.core.ui.GlassCard
+import dev.pivisolutions.dictus.pro.ProHomeCardView
 import dev.pivisolutions.dictus.model.ModelCatalog
 import dev.pivisolutions.dictus.model.ModelManager
 import dev.pivisolutions.dictus.recording.LastTranscriptionStore
 import dev.pivisolutions.dictus.service.ModelInstallState
+import dev.pivisolutions.dictus.ui.DictusLogo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
@@ -79,10 +80,12 @@ import kotlinx.coroutines.flow.map
  * @param dataStore Application DataStore for reading active model preference.
  * @param onNewDictation Callback for the "Nouvelle dictée" CTA.
  * @param onOpenHistory Callback for the history entry point (swipe up or tap the hint).
- * @param historyEnabled Whether the history entry point exists at all. Defaults to the
- *   premium flag; tests override it to exercise the gated behaviour both ways.
+ * @param historyEnabled Whether the history entry point exists at all: the hint and the swipe,
+ *   for a user entitled to the history (`HistoryEntryPoint.OPEN`, #202).
  * @param isModelDownloaded Whether every file of a model is on disk. Defaults to
  *   [ModelManager.isDownloaded]; tests answer it themselves instead of writing model files.
+ * @param proCard What the Home Pro card shows (#207), `ProHomeCardContent.Hidden` for nothing.
+ * @param onOpenProHub Opens the Dictus Pro hub from that card.
  * @param installState A model's background install, as `ModelInstaller.state` reports it: each
  *   change checks the disk again, so an install that ends while Home is on screen shows at once.
  */
@@ -91,9 +94,11 @@ fun HomeScreen(
     dataStore: DataStore<Preferences>,
     onNewDictation: () -> Unit,
     onOpenHistory: () -> Unit = {},
-    historyEnabled: Boolean = PremiumFlags.HISTORY_VISIBLE,
+    historyEnabled: Boolean = false,
     isModelDownloaded: (modelKey: String) -> Boolean = rememberModelDownloadCheck(),
     installState: (modelKey: String) -> Flow<ModelInstallState> = { emptyFlow() },
+    proCard: ProHomeCardContent = ProHomeCardContent.Hidden,
+    onOpenProHub: () -> Unit = {},
 ) {
     // null until DataStore answers, so the no-model card never flashes for a user whose
     // active model is downloaded but is not the default one.
@@ -133,8 +138,10 @@ fun HomeScreen(
     ) {
         Spacer(modifier = Modifier.weight(1f))
 
-        // Waveform logo (3 bars matching the app icon)
-        DictusWaveformLogo()
+        // The app icon's three bars, as tall as iOS HomeView's DictusLogo(height: 60). Side bars
+        // white in the dark theme, grey in the light one (iOS and WaveformBars).
+        val isDark = MaterialTheme.colorScheme.background == DictusColors.Background
+        DictusLogo(height = 60.dp, sideBarColor = if (isDark) Color.White else Color(0xFF8E8E93))
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -276,6 +283,13 @@ fun HomeScreen(
             }
         }
 
+        // The Home Pro card, after the dictation cards as on iOS HomeView. Nothing while the
+        // paywall is hidden (`ProHomeCard`).
+        if (proCard != ProHomeCardContent.Hidden) {
+            Spacer(modifier = Modifier.height(16.dp))
+            ProHomeCardView(content = proCard, onOpen = onOpenProHub)
+        }
+
         Spacer(modifier = Modifier.weight(1f))
 
         if (historyEnabled) {
@@ -376,57 +390,4 @@ private fun NoModelCard() {
 private fun rememberModelDownloadCheck(): (String) -> Boolean {
     val context = LocalContext.current
     return remember(context) { ModelManager(context.applicationContext)::isDownloaded }
-}
-
-/**
- * Dictus waveform logo — 3 rounded vertical bars matching the app icon.
- *
- * Bar proportions from the brand kit: short left (opacity 0.45),
- * tall center (accent gradient), medium right (opacity 0.65).
- */
-@Composable
-private fun DictusWaveformLogo(
-    modifier: Modifier = Modifier,
-) {
-    // Outer bar base color: white in dark theme, gray in light theme (matches iOS & WaveformBars)
-    val isDark = MaterialTheme.colorScheme.background == DictusColors.Background
-    val outerBarBase = if (isDark) Color.White else Color(0xFF8E8E93)
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Bar 1 — short left
-        Box(
-            modifier = Modifier
-                .width(12.dp)
-                .height(32.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(outerBarBase.copy(alpha = 0.45f)),
-        )
-        // Bar 2 — tall center (accent gradient)
-        Box(
-            modifier = Modifier
-                .width(12.dp)
-                .height(64.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            DictusColors.AccentHighlight, // #6BA3FF
-                            Color(0xFF2563EB),
-                        ),
-                    )
-                ),
-        )
-        // Bar 3 — medium right
-        Box(
-            modifier = Modifier
-                .width(12.dp)
-                .height(44.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(outerBarBase.copy(alpha = 0.65f)),
-        )
-    }
 }

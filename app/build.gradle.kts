@@ -17,6 +17,10 @@ import javax.inject.Inject
  * Returns "unknown" outside a working tree (a source archive, a CI checkout without git).
  * A build with no revision information has to keep saying so rather than guess.
  */
+// The feedback route (#373), on the www host: the apex answers 308, a redirect a POST should
+// not depend on.
+val FEEDBACK_PRODUCTION = "https://www.getdictus.com/api/feedback"
+
 fun gitOutput(vararg command: String): String = try {
     val output = ByteArrayOutputStream()
     val result = providers.exec {
@@ -159,6 +163,26 @@ abstract class CheckNativePageAlignment : DefaultTask() {
     }
 }
 
+/**
+ * Puts the repository's `ReleaseNotes/` folder in the APK's assets, under `ReleaseNotes/`, where
+ * What's new reads the running version's notes (#442). iOS bundles the same folder whole.
+ */
+abstract class CopyReleaseNotes : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val notes: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val root = output.get().asFile
+        root.deleteRecursively()
+        notes.get().asFile.copyRecursively(root.resolve("ReleaseNotes"))
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -216,6 +240,22 @@ android {
         )
     }
 
+    // Two distribution channels with their own purchase channel, the rest shared (#2): libre
+    // for GitHub Releases and F-Droid, playstore for Google Play. Same applicationId, so one
+    // install updates from the other's APK when both carry the same signature. Each source
+    // set binds its ProUnlocker (di/ProUnlockerModule.kt); a Google Play library may only be
+    // a playstoreImplementation dependency, never in libre.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("libre") {
+            dimension = "distribution"
+            isDefault = true
+        }
+        create("playstore") {
+            dimension = "distribution"
+        }
+    }
+
     buildTypes {
         // Parakeet 0.6B v3 RAM gate: 6 GB, like iOS (#148, measured on a 6 GB Pixel 4).
         // Release always keeps 6; a debug build can move it to test another tier:
@@ -232,9 +272,15 @@ android {
                 gb
             } ?: 6
             buildConfigField("int", "PARAKEET_MIN_RAM_GB", parakeetMinRamGb.toString())
+            // Feedback route (#373). A debug build can post to a local stub or a preview instead:
+            //   ./gradlew assembleDebug -Pdictus.feedbackEndpoint=http://10.0.2.2:8787/api/feedback
+            // Release always posts to production.
+            val feedbackEndpoint = providers.gradleProperty("dictus.feedbackEndpoint").orNull ?: FEEDBACK_PRODUCTION
+            buildConfigField("String", "FEEDBACK_ENDPOINT", "\"$feedbackEndpoint\"")
         }
         release {
             buildConfigField("int", "PARAKEET_MIN_RAM_GB", "6")
+            buildConfigField("String", "FEEDBACK_ENDPOINT", "\"$FEEDBACK_PRODUCTION\"")
             // A build type has one signing config for its APK and its AAB, so the environment
             // picks it: release.yml builds them in separate steps, and only the bundle step
             // sets UPLOAD_KEYSTORE_PATH.
@@ -252,6 +298,8 @@ android {
 
     androidResources {
         generateLocaleConfig = true
+        // The spatial decoder maps its models in place from the APK (#385): stored, not deflated.
+        noCompress += "hextm"
     }
 
     compileOptions {
@@ -296,10 +344,10 @@ licensee {
 }
 
 // An APK signed with the upload key could not update the GitHub installs (#219).
-tasks.matching { it.name == "packageRelease" }.configureEach {
+tasks.matching { it.name == "packageLibreRelease" || it.name == "packagePlaystoreRelease" }.configureEach {
     doFirst {
         if (System.getenv("UPLOAD_KEYSTORE_PATH") != null) {
-            throw GradleException("UPLOAD_KEYSTORE_PATH is for bundleRelease only: unset it to build the release APK")
+            throw GradleException("UPLOAD_KEYSTORE_PATH is for bundlePlaystoreRelease only: unset it to build the release APK")
         }
     }
 }
@@ -338,6 +386,12 @@ androidComponents {
         }
 
         variant.sources.assets?.addStaticSourceDirectory(outputDir.get().asFile.absolutePath)
+
+        // What's new's release notes (#442), see CopyReleaseNotes.
+        val releaseNotes = tasks.register<CopyReleaseNotes>("copyReleaseNotes$capitalizedVariant") {
+            notes.set(rootProject.layout.projectDirectory.dir("ReleaseNotes"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(releaseNotes, CopyReleaseNotes::output)
 
         // 16 KB page-size guard on the packaged APK and AAB (#218), see CheckNativePageAlignment.
         val apkAlignment = tasks.register<CheckNativePageAlignment>("check${capitalizedVariant}ApkNativeAlignment") {
